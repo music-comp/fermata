@@ -113,21 +113,51 @@ The existing `session.rs` is refactored. `ReplSession` becomes `Session` with ad
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SessionId(String);
 
+impl fmt::Display for SessionId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl AsRef<str> for SessionId {
+    fn as_ref(&self) -> &str { &self.0 }
+}
+
+/// A summary view of a session, returned by `Session::summary()` and `SessionManager::list()`.
+#[derive(Debug, Clone)]
+pub struct SessionSummary {
+    pub id: SessionId,
+    pub name: String,
+    pub part_count: usize,
+    pub measure_count: usize,
+    pub is_active: bool,
+}
+
 /// Session metadata.
 #[derive(Debug, Clone)]
 pub struct SessionMetadata {
-    pub name: String,
-    pub created: std::time::SystemTime,
-    pub modified: std::time::SystemTime,
+    name: String,
+    created: std::time::SystemTime,
+    modified: std::time::SystemTime,
+}
+
+impl SessionMetadata {
+    pub fn new(name: impl Into<String>) -> Self;
+    pub fn name(&self) -> &str { &self.name }
+    pub fn created(&self) -> std::time::SystemTime { self.created }
+    pub fn modified(&self) -> std::time::SystemTime { self.modified }
+    /// Update the modified timestamp to now.
+    pub fn touch(&mut self) { self.modified = std::time::SystemTime::now(); }
 }
 
 /// A single REPL session.
 ///
 /// Contains the accumulated score, evaluation environment, display settings,
 /// and Lisp-style history variables.
+#[derive(Debug)]
 pub struct Session {
-    pub id: SessionId,
-    pub metadata: SessionMetadata,
+    id: SessionId,
+    metadata: SessionMetadata,
     /// The accumulated musical score (IR type).
     score: ScorePartwise,
     /// Evaluation environment (bindings, defaults).
@@ -149,6 +179,9 @@ The `Session` type provides all the public methods that `ReplSession` currently 
 ```rust
 impl Session {
     pub fn new(id: SessionId, name: impl Into<String>) -> Self;
+    pub fn id(&self) -> &SessionId { &self.id }
+    pub fn name(&self) -> &str { self.metadata.name() }
+    pub fn metadata(&self) -> &SessionMetadata { &self.metadata }
     pub fn advance_index(&mut self) -> u64;
     pub fn score(&self) -> &ScorePartwise;
     pub fn score_mut(&mut self) -> &mut ScorePartwise;
@@ -169,29 +202,42 @@ New file with the `Environment` struct:
 
 ```rust
 /// The evaluation environment for a session.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Environment {
     /// Index of the current default part (0-based).
-    pub current_part: usize,
+    current_part: usize,
     /// Index of the current default measure within the current part.
     /// `None` means "append a new measure."
-    pub current_measure: Option<usize>,
+    current_measure: Option<usize>,
     /// Current default voice.
-    pub current_voice: Option<String>,
+    current_voice: Option<String>,
     // Implicit musical state (placeholder — not yet acted upon):
-    pub current_key: Option<KeyState>,
-    pub current_time: Option<TimeState>,
-    pub current_clef: Option<ClefState>,
-    pub current_tempo: Option<u32>,
+    current_key: Option<KeyState>,
+    current_time: Option<TimeState>,
+    current_clef: Option<ClefState>,
+    current_tempo: Option<u32>,
 }
 
-#[derive(Debug, Clone)]
+impl Environment {
+    pub fn current_part(&self) -> usize { self.current_part }
+    pub fn set_current_part(&mut self, part: usize) { self.current_part = part; }
+    pub fn current_measure(&self) -> Option<usize> { self.current_measure }
+    pub fn set_current_measure(&mut self, measure: Option<usize>) { self.current_measure = measure; }
+    pub fn current_voice(&self) -> Option<&str> { self.current_voice.as_deref() }
+    pub fn set_current_voice(&mut self, voice: Option<String>) { self.current_voice = voice; }
+    pub fn current_key(&self) -> Option<&KeyState> { self.current_key.as_ref() }
+    pub fn current_time(&self) -> Option<&TimeState> { self.current_time.as_ref() }
+    pub fn current_clef(&self) -> Option<&ClefState> { self.current_clef.as_ref() }
+    pub fn current_tempo(&self) -> Option<u32> { self.current_tempo }
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct KeyState { pub fifths: i8, pub mode: String }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TimeState { pub beats: u32, pub beat_type: u32 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ClefState { pub sign: String, pub line: u32 }
 ```
 
@@ -205,6 +251,7 @@ New file:
 
 ```rust
 /// Manages all sessions and tracks the active one.
+#[derive(Debug)]
 pub struct SessionManager {
     sessions: HashMap<SessionId, Session>,
     active: Option<SessionId>,
@@ -219,7 +266,7 @@ pub struct SessionManager {
 | `new()` | `-> Self` | Empty manager, no sessions |
 | `with_default_session()` | `-> Self` | Creates `session-1` as active |
 | `create()` | `(name: Option<&str>) -> SessionId` | Create session, make active |
-| `switch()` | `(id: &str) -> Result<(), String>` | Switch active session |
+| `switch()` | `(id: &str) -> ReplResult<()>` | Switch active session |
 | `active()` | `-> Option<&Session>` | Current session ref |
 | `active_mut()` | `-> Option<&mut Session>` | Current session mut ref |
 | `get()` | `(id: &str) -> Option<&Session>` | Look up by ID |
@@ -256,7 +303,8 @@ fn eval_expression(&mut self, source: &str) {
     // Parse, compile, push history variables, display — same logic as before
     // BUT operate on self.sessions.active_mut() instead of self.session
 
-    let session = self.sessions.active_mut().unwrap();
+    let session = self.sessions.active_mut()
+        .expect("default session is always created on startup");
     // ... parse, check history symbols, compile ...
     // On success: update session.score, push_expression, push_result
     // Display via format_result_for_mode using session's display_mode/render_options
@@ -285,7 +333,15 @@ Commands that need session state (`:set`, `:settings`) access `sessions.active_m
 pub struct FermataPrompt {
     counter: AtomicUsize,
     use_colors: bool,
-    session_name: Arc<Mutex<String>>,  // NEW: updated by Repl when session changes
+    session_name: Arc<Mutex<String>>,  // implementation detail — not exposed publicly
+}
+
+impl FermataPrompt {
+    pub fn new(use_colors: bool) -> Self;
+    /// Update the displayed session name (locks internally).
+    pub fn set_session_name(&self, name: &str);
+    /// Get a cloneable handle to the session name for sharing with the Repl.
+    pub fn session_name_handle(&self) -> Arc<Mutex<String>>;
 }
 ```
 
@@ -305,6 +361,19 @@ Add `:session` command family to the existing dispatch:
 
 ```rust
 "session" | "s" => handle_session(args, sessions, use_colors),
+```
+
+When a session command changes the active session, the handler returns a `SessionChanged` variant so the REPL loop can update the prompt:
+
+```rust
+pub enum CommandResult {
+    Continue,
+    Exit,
+    Output(String),
+    DisplayModeChanged(DisplayMode),
+    ShowBanner,
+    SessionChanged,  // NEW: prompt needs to update session name
+}
 ```
 
 **Subcommands:**
@@ -376,6 +445,32 @@ src/repl/
 
 ---
 
+## Trait Implementations
+
+All public types must implement the following traits:
+
+| Type | Derives / Impls |
+|------|----------------|
+| `SessionId` | `Debug, Clone, PartialEq, Eq, Hash` + `Display` (shows slug) + `AsRef<str>` |
+| `SessionMetadata` | `Debug, Clone` |
+| `SessionSummary` | `Debug, Clone` |
+| `Session` | `Debug` |
+| `SessionManager` | `Debug` |
+| `Environment` | `Debug, Clone, Default` |
+| `KeyState` | `Debug, Clone, PartialEq` |
+| `TimeState` | `Debug, Clone, PartialEq` |
+| `ClefState` | `Debug, Clone, PartialEq` |
+| `CommandResult` | (existing — add `SessionChanged` variant) |
+
+**Rationale:**
+- All types get `Debug` for logging and test assertions.
+- `SessionId` gets `Display` for prompt rendering and user-facing output.
+- `SessionId` gets `AsRef<str>` for ergonomic access to the inner slug.
+- State types (`KeyState`, `TimeState`, `ClefState`) get `PartialEq` for comparison in tests and future change detection.
+- `Environment` gets `Default` since all fields have natural defaults (0 for `usize`, `None` for `Option`s).
+
+---
+
 ## Implementation Notes
 
 1. **Score accumulation is whole-score only in this milestone.** The `compile()` function compiles the full input via `crate::lang::compiler::compile()`, which expects a `(score ...)` form and returns `CompileResult<ScorePartwise>`. Partial expression handling (bare notes, measures) requires changes to the compiler's top-level dispatch, which is deferred.
@@ -390,7 +485,13 @@ src/repl/
 
 6. **`ReplSession` is absorbed, not wrapped.** Rather than having `Session` contain a `ReplSession`, the fields are moved directly into `Session`. This avoids double indirection and keeps the API surface clean.
 
-7. **Prompt synchronization.** The prompt needs to show the session name, but reedline's `Prompt` trait requires `&self` methods. The session name is shared via `Arc<Mutex<String>>` that both `Repl` and `FermataPrompt` reference. When the active session changes, `Repl` updates the shared string.
+7. **Prompt synchronization.** The prompt needs to show the session name, but reedline's `Prompt` trait requires `&self` methods. The session name is shared via `Arc<Mutex<String>>` that both `Repl` and `FermataPrompt` reference. When the active session changes, `Repl` updates the shared string. The `FermataPrompt` exposes `set_session_name()` and `session_name_handle()` methods rather than the raw `Arc<Mutex<String>>` field.
+
+8. **`SessionManager` naming.** The Rust core idioms guide (ID-06) flags "Manager" as a potentially vague name. Alternatives like `Sessions` or `SessionPool` were considered. `SessionManager` is retained because it is conventional in REPL/IDE contexts and clearly communicates the type's role: creating, tracking, and switching between sessions.
+
+9. **Field visibility.** All struct fields are private with accessor methods (AP-06). This ensures invariants can be enforced — for example, `SessionMetadata::created` cannot be mutated after construction, `Environment::current_part` can be validated against score bounds in the setter, and `Session::id` is immutable after creation.
+
+10. **Error types.** All fallible methods return `ReplResult<T>` using the existing `ReplError` type, not `Result<T, String>`. This follows EH-17 (no stringly-typed errors) and allows callers to match on error variants.
 
 ---
 
