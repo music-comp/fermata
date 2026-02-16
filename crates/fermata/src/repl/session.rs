@@ -1,13 +1,140 @@
 //! REPL session state management.
 //!
-//! This module manages the session state for the Fermata REPL, including:
-//! - History of evaluated results (`*`, `**`, `***`)
-//! - History of input expressions (`+`, `++`, `+++`)
-//! - Display mode settings
-//! - Render options
+//! This module defines the core session types for the Fermata REPL:
+//!
+//! - [`SessionId`] -- A unique session identifier (slug string)
+//! - [`SessionMetadata`] -- Session name and timestamps
+//! - [`Session`] -- The fundamental unit of work, owning a score, environment,
+//!   display settings, and Lisp-style history variables
+//! - [`SessionSummary`] -- A lightweight summary view for listing sessions
 
+use std::fmt;
+use std::time::SystemTime;
+
+use crate::ir::part::PartList;
 use crate::ir::score::ScorePartwise;
 use crate::sexpr::Sexpr;
+
+use super::env::Environment;
+
+// ---------------------------------------------------------------------------
+// SessionId
+// ---------------------------------------------------------------------------
+
+/// A unique session identifier (slug string).
+///
+/// Session IDs are slugified strings derived from user-supplied names
+/// (e.g., `"Bach Chorale"` becomes `"bach-chorale"`) or auto-generated
+/// (e.g., `"session-1"`).
+///
+/// The inner string is immutable after construction and is accessed
+/// via [`Display`] or [`AsRef<str>`].
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct SessionId(String);
+
+impl SessionId {
+    /// Create a new session ID from a slug string.
+    ///
+    /// The caller is responsible for ensuring the string is already
+    /// a valid slug (lowercase, hyphen-separated). Use
+    /// [`SessionManager::create`](super::manager::SessionManager::create)
+    /// for automatic slugification and uniqueness enforcement.
+    pub fn new(slug: impl Into<String>) -> Self {
+        Self(slug.into())
+    }
+}
+
+impl fmt::Display for SessionId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl AsRef<str> for SessionId {
+    fn as_ref(&self) -> &str {
+        &self.0
+    }
+}
+
+// ---------------------------------------------------------------------------
+// SessionMetadata
+// ---------------------------------------------------------------------------
+
+/// Session metadata.
+///
+/// Tracks the human-readable name and timestamps for a session.
+/// The `created` timestamp is immutable after construction; only
+/// `modified` can be updated via [`touch`](SessionMetadata::touch).
+#[derive(Debug, Clone)]
+pub struct SessionMetadata {
+    /// Human-readable session name (e.g., "Bach Chorale").
+    name: String,
+    /// When the session was created.
+    created: SystemTime,
+    /// When the session was last modified.
+    modified: SystemTime,
+}
+
+impl SessionMetadata {
+    /// Create new metadata with the given name.
+    ///
+    /// Both `created` and `modified` are set to the current time.
+    pub fn new(name: impl Into<String>) -> Self {
+        let now = SystemTime::now();
+        Self {
+            name: name.into(),
+            created: now,
+            modified: now,
+        }
+    }
+
+    /// Get the session name.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Get the creation timestamp.
+    pub fn created(&self) -> SystemTime {
+        self.created
+    }
+
+    /// Get the last-modified timestamp.
+    pub fn modified(&self) -> SystemTime {
+        self.modified
+    }
+
+    /// Update the modified timestamp to now.
+    pub fn touch(&mut self) {
+        self.modified = SystemTime::now();
+    }
+}
+
+// ---------------------------------------------------------------------------
+// SessionSummary
+// ---------------------------------------------------------------------------
+
+/// A summary view of a session.
+///
+/// Returned by [`Session::summary`] and
+/// [`SessionManager::list`](super::manager::SessionManager::list).
+/// Contains just enough information for display in `:session list` output.
+#[derive(Debug, Clone)]
+pub struct SessionSummary {
+    /// The session ID (slug).
+    pub id: SessionId,
+    /// The human-readable session name.
+    pub name: String,
+    /// Number of parts in the session's score.
+    pub part_count: usize,
+    /// Total number of measures across all parts.
+    pub measure_count: usize,
+    /// Whether this session is the currently active one.
+    pub is_active: bool,
+}
+
+// ---------------------------------------------------------------------------
+// DisplayMode
+// ---------------------------------------------------------------------------
 
 /// Display mode for REPL output.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -53,6 +180,10 @@ impl DisplayMode {
         }
     }
 }
+
+// ---------------------------------------------------------------------------
+// RenderOptions
+// ---------------------------------------------------------------------------
 
 /// Options for rendering scores to images.
 #[derive(Debug, Clone)]
@@ -103,6 +234,10 @@ impl RenderOptions {
     }
 }
 
+// ---------------------------------------------------------------------------
+// HistoryValue
+// ---------------------------------------------------------------------------
+
 /// A value that can be stored in the REPL history.
 ///
 /// Results are stored as `ScorePartwise` (the IR), while expressions
@@ -115,44 +250,161 @@ pub enum HistoryValue {
     Expression(Sexpr),
 }
 
-/// REPL session state.
+// ---------------------------------------------------------------------------
+// Session
+// ---------------------------------------------------------------------------
+
+/// A single REPL session.
+///
+/// Contains the accumulated score, evaluation environment, display settings,
+/// and Lisp-style history variables. This type absorbs the former
+/// `ReplSession` and adds identity, score, and environment.
+///
+/// # History Variables
 ///
 /// Tracks evaluation history in Lisp style:
-/// - `*`, `**`, `***` - last 3 evaluated results
-/// - `+`, `++`, `+++` - last 3 input expressions
-pub struct ReplSession {
-    /// Current display mode
+/// - `*`, `**`, `***` -- last 3 evaluated results
+/// - `+`, `++`, `+++` -- last 3 input expressions
+#[derive(Debug)]
+pub struct Session {
+    /// Unique session identifier (slug).
+    id: SessionId,
+    /// Session metadata (name, timestamps).
+    metadata: SessionMetadata,
+    /// The accumulated musical score (IR type).
+    score: ScorePartwise,
+    /// Evaluation environment (bindings, defaults).
+    env: Environment,
+    /// Next monotonic history index. Used in the prompt.
+    next_index: u64,
+    // --- Fields absorbed from ReplSession ---
+    /// Current display mode.
     display_mode: DisplayMode,
-    /// Render options for PNG output
+    /// Render options for PNG output.
     render_options: RenderOptions,
-    /// Dark mode override: None = auto-detect, Some(true/false) = manual
+    /// Dark mode override: None = auto-detect, Some(true/false) = manual.
     dark_mode: Option<bool>,
-    /// Last 3 evaluated results: [0]=*, [1]=**, [2]=***
+    /// Last 3 evaluated results: [0]=*, [1]=**, [2]=***.
     results: [Option<ScorePartwise>; 3],
-    /// Last 3 input expressions: [0]=+, [1]=++, [2]=+++
+    /// Last 3 input expressions: [0]=+, [1]=++, [2]=+++.
     expressions: [Option<Sexpr>; 3],
-    /// Whether we've warned about terminal image support
+    /// Whether we've warned about terminal image support.
     warned_terminal_support: bool,
 }
 
-impl Default for ReplSession {
-    fn default() -> Self {
-        Self::new()
+/// Create an empty `ScorePartwise` suitable for a new session.
+fn empty_score() -> ScorePartwise {
+    ScorePartwise {
+        version: Some("4.0".to_string()),
+        work: None,
+        movement_number: None,
+        movement_title: None,
+        identification: None,
+        defaults: None,
+        credits: vec![],
+        part_list: PartList { content: vec![] },
+        parts: vec![],
     }
 }
 
-impl ReplSession {
-    /// Create a new REPL session with default settings.
-    pub fn new() -> Self {
+impl Session {
+    /// Create a new session with the given ID and name.
+    ///
+    /// The session starts with an empty score, default environment,
+    /// default display mode (sexpr), and empty history.
+    pub fn new(id: SessionId, name: impl Into<String>) -> Self {
         Self {
+            id,
+            metadata: SessionMetadata::new(name),
+            score: empty_score(),
+            env: Environment::default(),
+            next_index: 1,
             display_mode: DisplayMode::default(),
             render_options: RenderOptions::default(),
-            dark_mode: None, // Auto-detect by default
+            dark_mode: None,
             results: [None, None, None],
             expressions: [None, None, None],
             warned_terminal_support: false,
         }
     }
+
+    // --- Identity accessors ---
+
+    /// Get the session ID.
+    pub fn id(&self) -> &SessionId {
+        &self.id
+    }
+
+    /// Get the session name.
+    pub fn name(&self) -> &str {
+        self.metadata.name()
+    }
+
+    /// Get the session metadata.
+    pub fn metadata(&self) -> &SessionMetadata {
+        &self.metadata
+    }
+
+    // --- Index ---
+
+    /// Advance the history index and return the previous value.
+    ///
+    /// This is called after each input (whether successful or not)
+    /// to keep the prompt counter monotonically increasing.
+    pub fn advance_index(&mut self) -> u64 {
+        let current = self.next_index;
+        self.next_index += 1;
+        current
+    }
+
+    /// Get the current (next) history index without advancing.
+    pub fn next_index(&self) -> u64 {
+        self.next_index
+    }
+
+    // --- Score ---
+
+    /// Get a reference to the accumulated score.
+    pub fn score(&self) -> &ScorePartwise {
+        &self.score
+    }
+
+    /// Get a mutable reference to the accumulated score.
+    pub fn score_mut(&mut self) -> &mut ScorePartwise {
+        &mut self.score
+    }
+
+    // --- Environment ---
+
+    /// Get a reference to the evaluation environment.
+    pub fn env(&self) -> &Environment {
+        &self.env
+    }
+
+    /// Get a mutable reference to the evaluation environment.
+    pub fn env_mut(&mut self) -> &mut Environment {
+        &mut self.env
+    }
+
+    // --- Summary ---
+
+    /// Create a summary of this session.
+    ///
+    /// The `is_active` field is always `false`; the caller (typically
+    /// `SessionManager`) sets it to `true` for the active session.
+    pub fn summary(&self) -> SessionSummary {
+        let part_count = self.score.parts.len();
+        let measure_count: usize = self.score.parts.iter().map(|p| p.measures.len()).sum();
+        SessionSummary {
+            id: self.id.clone(),
+            name: self.metadata.name().to_string(),
+            part_count,
+            measure_count,
+            is_active: false,
+        }
+    }
+
+    // --- Display mode (preserved from ReplSession) ---
 
     /// Get the current display mode.
     pub fn display_mode(&self) -> DisplayMode {
@@ -163,6 +415,8 @@ impl ReplSession {
     pub fn set_display_mode(&mut self, mode: DisplayMode) {
         self.display_mode = mode;
     }
+
+    // --- Render options (preserved from ReplSession) ---
 
     /// Get the current render options (with dark_mode synced from session).
     pub fn render_options(&self) -> RenderOptions {
@@ -176,15 +430,7 @@ impl ReplSession {
         &mut self.render_options
     }
 
-    /// Check if we've warned about terminal support.
-    pub fn has_warned_terminal_support(&self) -> bool {
-        self.warned_terminal_support
-    }
-
-    /// Mark that we've warned about terminal support.
-    pub fn set_warned_terminal_support(&mut self) {
-        self.warned_terminal_support = true;
-    }
+    // --- Dark mode (preserved from ReplSession) ---
 
     /// Get the dark mode setting (None = auto, Some(true/false) = override).
     pub fn dark_mode(&self) -> Option<bool> {
@@ -195,6 +441,20 @@ impl ReplSession {
     pub fn set_dark_mode(&mut self, mode: Option<bool>) {
         self.dark_mode = mode;
     }
+
+    // --- Terminal warning (preserved from ReplSession) ---
+
+    /// Check if we've warned about terminal support.
+    pub fn has_warned_terminal_support(&self) -> bool {
+        self.warned_terminal_support
+    }
+
+    /// Mark that we've warned about terminal support.
+    pub fn set_warned_terminal_support(&mut self) {
+        self.warned_terminal_support = true;
+    }
+
+    // --- History variables (preserved from ReplSession) ---
 
     /// Store a new result, rotating the history.
     ///
@@ -218,9 +478,9 @@ impl ReplSession {
 
     /// Get a result by symbol name.
     ///
-    /// - `"*"` → last result
-    /// - `"**"` → second-to-last result
-    /// - `"***"` → third-to-last result
+    /// - `"*"` -> last result
+    /// - `"**"` -> second-to-last result
+    /// - `"***"` -> third-to-last result
     pub fn get_result(&self, symbol: &str) -> Option<&ScorePartwise> {
         match symbol {
             "*" => self.results[0].as_ref(),
@@ -232,9 +492,9 @@ impl ReplSession {
 
     /// Get an expression by symbol name.
     ///
-    /// - `"+"` → last expression
-    /// - `"++"` → second-to-last expression
-    /// - `"+++"` → third-to-last expression
+    /// - `"+"` -> last expression
+    /// - `"++"` -> second-to-last expression
+    /// - `"+++"` -> third-to-last expression
     pub fn get_expression(&self, symbol: &str) -> Option<&Sexpr> {
         match symbol {
             "+" => self.expressions[0].as_ref(),
@@ -270,14 +530,23 @@ impl ReplSession {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Backward-compatibility type alias
+// ---------------------------------------------------------------------------
+
+/// Type alias for backward compatibility during migration.
+///
+/// New code should use [`Session`] directly.
+#[deprecated(note = "Use `Session` instead. ReplSession has been absorbed into Session.")]
+pub type ReplSession = Session;
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ir::part::PartList;
+    use crate::ir::score::Work;
 
     // Helper to create a minimal ScorePartwise for testing
     fn test_score(title: &str) -> ScorePartwise {
-        use crate::ir::score::Work;
         ScorePartwise {
             version: Some("4.0".to_string()),
             work: Some(Work {
@@ -303,7 +572,164 @@ mod tests {
         ])
     }
 
-    // === DisplayMode tests ===
+    // Helper to create a session for testing
+    fn test_session() -> Session {
+        Session::new(SessionId::new("test-session"), "Test Session")
+    }
+
+    // ===================================================================
+    // SessionId tests
+    // ===================================================================
+
+    #[test]
+    fn test_session_id_display() {
+        let id = SessionId::new("bach-chorale");
+        assert_eq!(format!("{}", id), "bach-chorale");
+    }
+
+    #[test]
+    fn test_session_id_as_ref_str() {
+        let id = SessionId::new("my-session");
+        let s: &str = id.as_ref();
+        assert_eq!(s, "my-session");
+    }
+
+    #[test]
+    fn test_session_id_equality() {
+        let a = SessionId::new("session-1");
+        let b = SessionId::new("session-1");
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn test_session_id_inequality() {
+        let a = SessionId::new("session-1");
+        let b = SessionId::new("session-2");
+        assert_ne!(a, b);
+    }
+
+    #[test]
+    fn test_session_id_clone() {
+        let original = SessionId::new("test");
+        let cloned = original.clone();
+        assert_eq!(original, cloned);
+    }
+
+    #[test]
+    fn test_session_id_hash_consistency() {
+        use std::collections::HashMap;
+        let id = SessionId::new("test-id");
+        let mut map = HashMap::new();
+        map.insert(id.clone(), 42);
+        assert_eq!(map.get(&id), Some(&42));
+    }
+
+    #[test]
+    fn test_session_id_debug() {
+        let id = SessionId::new("test");
+        let debug = format!("{:?}", id);
+        assert!(debug.contains("SessionId"));
+        assert!(debug.contains("test"));
+    }
+
+    // ===================================================================
+    // SessionMetadata tests
+    // ===================================================================
+
+    #[test]
+    fn test_metadata_new_name() {
+        let meta = SessionMetadata::new("Test Session");
+        assert_eq!(meta.name(), "Test Session");
+    }
+
+    #[test]
+    fn test_metadata_new_timestamps_are_recent() {
+        let before = SystemTime::now();
+        let meta = SessionMetadata::new("test");
+        let after = SystemTime::now();
+
+        // Created should be between before and after
+        assert!(meta.created() >= before);
+        assert!(meta.created() <= after);
+
+        // Modified should equal created at construction
+        assert_eq!(meta.created(), meta.modified());
+    }
+
+    #[test]
+    fn test_metadata_touch_updates_modified() {
+        let mut meta = SessionMetadata::new("test");
+        let created = meta.created();
+
+        // Small delay to ensure time advances
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        meta.touch();
+
+        // Created unchanged, modified advanced
+        assert_eq!(meta.created(), created);
+        assert!(meta.modified() > created);
+    }
+
+    #[test]
+    fn test_metadata_name_from_string() {
+        let name = String::from("Dynamic Name");
+        let meta = SessionMetadata::new(name);
+        assert_eq!(meta.name(), "Dynamic Name");
+    }
+
+    #[test]
+    fn test_metadata_clone() {
+        let meta = SessionMetadata::new("Original");
+        let cloned = meta.clone();
+        assert_eq!(cloned.name(), "Original");
+        assert_eq!(cloned.created(), meta.created());
+    }
+
+    #[test]
+    fn test_metadata_debug() {
+        let meta = SessionMetadata::new("debug-test");
+        let debug = format!("{:?}", meta);
+        assert!(debug.contains("SessionMetadata"));
+        assert!(debug.contains("debug-test"));
+    }
+
+    // ===================================================================
+    // SessionSummary tests
+    // ===================================================================
+
+    #[test]
+    fn test_summary_debug() {
+        let summary = SessionSummary {
+            id: SessionId::new("test"),
+            name: "Test".to_string(),
+            part_count: 0,
+            measure_count: 0,
+            is_active: false,
+        };
+        let debug = format!("{:?}", summary);
+        assert!(debug.contains("SessionSummary"));
+    }
+
+    #[test]
+    fn test_summary_clone() {
+        let summary = SessionSummary {
+            id: SessionId::new("test"),
+            name: "Test".to_string(),
+            part_count: 2,
+            measure_count: 8,
+            is_active: true,
+        };
+        let cloned = summary.clone();
+        assert_eq!(cloned.id, summary.id);
+        assert_eq!(cloned.name, summary.name);
+        assert_eq!(cloned.part_count, summary.part_count);
+        assert_eq!(cloned.measure_count, summary.measure_count);
+        assert_eq!(cloned.is_active, summary.is_active);
+    }
+
+    // ===================================================================
+    // DisplayMode tests
+    // ===================================================================
 
     #[test]
     fn test_display_mode_default() {
@@ -347,7 +773,9 @@ mod tests {
         assert_eq!(DisplayMode::Silent.name(), "silent");
     }
 
-    // === RenderOptions tests ===
+    // ===================================================================
+    // RenderOptions tests
+    // ===================================================================
 
     #[test]
     fn test_render_options_default() {
@@ -368,19 +796,252 @@ mod tests {
         assert!(!opts.show_page_info);
     }
 
-    // === ReplSession result history tests ===
+    // ===================================================================
+    // Session construction and identity tests
+    // ===================================================================
 
     #[test]
-    fn test_session_new() {
-        let session = ReplSession::new();
-        assert_eq!(session.display_mode(), DisplayMode::Sexpr);
-        assert!(!session.has_results());
-        assert!(!session.has_expressions());
+    fn test_session_new_id() {
+        let session = test_session();
+        assert_eq!(session.id().as_ref(), "test-session");
     }
 
     #[test]
+    fn test_session_new_name() {
+        let session = test_session();
+        assert_eq!(session.name(), "Test Session");
+    }
+
+    #[test]
+    fn test_session_new_metadata() {
+        let session = test_session();
+        assert_eq!(session.metadata().name(), "Test Session");
+    }
+
+    #[test]
+    fn test_session_new_empty_score() {
+        let session = test_session();
+        assert!(session.score().parts.is_empty());
+    }
+
+    #[test]
+    fn test_session_new_default_env() {
+        let session = test_session();
+        assert_eq!(session.env().current_part(), 0);
+    }
+
+    #[test]
+    fn test_session_new_initial_index() {
+        let session = test_session();
+        assert_eq!(session.next_index(), 1);
+    }
+
+    #[test]
+    fn test_session_new_default_display_mode() {
+        let session = test_session();
+        assert_eq!(session.display_mode(), DisplayMode::Sexpr);
+    }
+
+    #[test]
+    fn test_session_new_no_results() {
+        let session = test_session();
+        assert!(!session.has_results());
+    }
+
+    #[test]
+    fn test_session_new_no_expressions() {
+        let session = test_session();
+        assert!(!session.has_expressions());
+    }
+
+    // ===================================================================
+    // Session advance_index tests
+    // ===================================================================
+
+    #[test]
+    fn test_session_advance_index_returns_current() {
+        let mut session = test_session();
+        assert_eq!(session.advance_index(), 1);
+    }
+
+    #[test]
+    fn test_session_advance_index_increments() {
+        let mut session = test_session();
+        session.advance_index();
+        assert_eq!(session.next_index(), 2);
+    }
+
+    #[test]
+    fn test_session_advance_index_monotonic() {
+        let mut session = test_session();
+        let first = session.advance_index();
+        let second = session.advance_index();
+        let third = session.advance_index();
+        assert_eq!(first, 1);
+        assert_eq!(second, 2);
+        assert_eq!(third, 3);
+        assert_eq!(session.next_index(), 4);
+    }
+
+    // ===================================================================
+    // Session score access tests
+    // ===================================================================
+
+    #[test]
+    fn test_session_score_mut_modification() {
+        let mut session = test_session();
+        session.score_mut().movement_title = Some("New Title".to_string());
+        assert_eq!(
+            session.score().movement_title,
+            Some("New Title".to_string())
+        );
+    }
+
+    // ===================================================================
+    // Session environment access tests
+    // ===================================================================
+
+    #[test]
+    fn test_session_env_mut_modification() {
+        let mut session = test_session();
+        session.env_mut().set_current_part(5);
+        assert_eq!(session.env().current_part(), 5);
+    }
+
+    // ===================================================================
+    // Session summary tests
+    // ===================================================================
+
+    #[test]
+    fn test_session_summary_empty_score() {
+        let session = test_session();
+        let summary = session.summary();
+        assert_eq!(summary.id.as_ref(), "test-session");
+        assert_eq!(summary.name, "Test Session");
+        assert_eq!(summary.part_count, 0);
+        assert_eq!(summary.measure_count, 0);
+        assert!(!summary.is_active);
+    }
+
+    #[test]
+    fn test_session_summary_with_parts() {
+        use crate::ir::measure::Measure;
+        use crate::ir::part::Part;
+
+        let mut session = test_session();
+        session.score_mut().parts.push(Part {
+            id: "P1".to_string(),
+            measures: vec![
+                Measure {
+                    number: "1".to_string(),
+                    ..empty_measure()
+                },
+                Measure {
+                    number: "2".to_string(),
+                    ..empty_measure()
+                },
+            ],
+        });
+        session.score_mut().parts.push(Part {
+            id: "P2".to_string(),
+            measures: vec![Measure {
+                number: "1".to_string(),
+                ..empty_measure()
+            }],
+        });
+
+        let summary = session.summary();
+        assert_eq!(summary.part_count, 2);
+        assert_eq!(summary.measure_count, 3);
+    }
+
+    // ===================================================================
+    // Session display mode tests (preserved from ReplSession)
+    // ===================================================================
+
+    #[test]
+    fn test_session_set_display_mode() {
+        let mut session = test_session();
+        assert_eq!(session.display_mode(), DisplayMode::Sexpr);
+
+        session.set_display_mode(DisplayMode::Png);
+        assert_eq!(session.display_mode(), DisplayMode::Png);
+
+        session.set_display_mode(DisplayMode::MusicXml);
+        assert_eq!(session.display_mode(), DisplayMode::MusicXml);
+    }
+
+    // ===================================================================
+    // Session dark mode tests
+    // ===================================================================
+
+    #[test]
+    fn test_session_dark_mode_default() {
+        let session = test_session();
+        assert!(session.dark_mode().is_none());
+    }
+
+    #[test]
+    fn test_session_dark_mode_set_on() {
+        let mut session = test_session();
+        session.set_dark_mode(Some(true));
+        assert_eq!(session.dark_mode(), Some(true));
+    }
+
+    #[test]
+    fn test_session_dark_mode_set_off() {
+        let mut session = test_session();
+        session.set_dark_mode(Some(false));
+        assert_eq!(session.dark_mode(), Some(false));
+    }
+
+    #[test]
+    fn test_session_dark_mode_set_auto() {
+        let mut session = test_session();
+        session.set_dark_mode(Some(true));
+        session.set_dark_mode(None);
+        assert!(session.dark_mode().is_none());
+    }
+
+    // ===================================================================
+    // Session render options tests
+    // ===================================================================
+
+    #[test]
+    fn test_session_render_options_syncs_dark_mode() {
+        let mut session = test_session();
+        session.set_dark_mode(Some(true));
+        let opts = session.render_options();
+        assert_eq!(opts.dark_mode, Some(true));
+    }
+
+    #[test]
+    fn test_session_render_options_mut() {
+        let mut session = test_session();
+        session.render_options_mut().width = 1200;
+        assert_eq!(session.render_options().width, 1200);
+    }
+
+    // ===================================================================
+    // Session terminal warning tests
+    // ===================================================================
+
+    #[test]
+    fn test_session_terminal_warning() {
+        let mut session = test_session();
+        assert!(!session.has_warned_terminal_support());
+
+        session.set_warned_terminal_support();
+        assert!(session.has_warned_terminal_support());
+    }
+
+    // ===================================================================
+    // Session result history tests (preserved from ReplSession)
+    // ===================================================================
+
+    #[test]
     fn test_session_push_result_single() {
-        let mut session = ReplSession::new();
+        let mut session = test_session();
         session.push_result(test_score("First"));
 
         assert!(session.has_results());
@@ -391,12 +1052,11 @@ mod tests {
 
     #[test]
     fn test_session_push_result_rotation() {
-        let mut session = ReplSession::new();
+        let mut session = test_session();
         session.push_result(test_score("First"));
         session.push_result(test_score("Second"));
         session.push_result(test_score("Third"));
 
-        // * should be Third, ** should be Second, *** should be First
         let star = session.get_result("*").unwrap();
         let star_star = session.get_result("**").unwrap();
         let star_star_star = session.get_result("***").unwrap();
@@ -417,13 +1077,12 @@ mod tests {
 
     #[test]
     fn test_session_push_result_overflow() {
-        let mut session = ReplSession::new();
+        let mut session = test_session();
         session.push_result(test_score("First"));
         session.push_result(test_score("Second"));
         session.push_result(test_score("Third"));
         session.push_result(test_score("Fourth"));
 
-        // First should be gone, Fourth is *, Third is **, Second is ***
         let star = session.get_result("*").unwrap();
         let star_star_star = session.get_result("***").unwrap();
 
@@ -437,11 +1096,13 @@ mod tests {
         );
     }
 
-    // === ReplSession expression history tests ===
+    // ===================================================================
+    // Session expression history tests (preserved from ReplSession)
+    // ===================================================================
 
     #[test]
     fn test_session_push_expression_single() {
-        let mut session = ReplSession::new();
+        let mut session = test_session();
         session.push_expression(test_sexpr("First"));
 
         assert!(session.has_expressions());
@@ -452,83 +1113,60 @@ mod tests {
 
     #[test]
     fn test_session_push_expression_rotation() {
-        let mut session = ReplSession::new();
+        let mut session = test_session();
         session.push_expression(test_sexpr("First"));
         session.push_expression(test_sexpr("Second"));
         session.push_expression(test_sexpr("Third"));
 
-        // + should be Third, ++ should be Second, +++ should be First
         let plus = session.get_expression("+").unwrap();
         let plus_plus = session.get_expression("++").unwrap();
         let plus_plus_plus = session.get_expression("+++").unwrap();
 
-        // Check that they're different (we can't easily check content without more helpers)
         assert!(matches!(plus, Sexpr::List(_)));
         assert!(matches!(plus_plus, Sexpr::List(_)));
         assert!(matches!(plus_plus_plus, Sexpr::List(_)));
     }
 
-    // === History symbol tests ===
+    // ===================================================================
+    // History symbol tests
+    // ===================================================================
 
     #[test]
     fn test_is_history_symbol() {
-        assert!(ReplSession::is_history_symbol("*"));
-        assert!(ReplSession::is_history_symbol("**"));
-        assert!(ReplSession::is_history_symbol("***"));
-        assert!(ReplSession::is_history_symbol("+"));
-        assert!(ReplSession::is_history_symbol("++"));
-        assert!(ReplSession::is_history_symbol("+++"));
-        assert!(!ReplSession::is_history_symbol("****"));
-        assert!(!ReplSession::is_history_symbol("++++"));
-        assert!(!ReplSession::is_history_symbol("foo"));
+        assert!(Session::is_history_symbol("*"));
+        assert!(Session::is_history_symbol("**"));
+        assert!(Session::is_history_symbol("***"));
+        assert!(Session::is_history_symbol("+"));
+        assert!(Session::is_history_symbol("++"));
+        assert!(Session::is_history_symbol("+++"));
+        assert!(!Session::is_history_symbol("****"));
+        assert!(!Session::is_history_symbol("++++"));
+        assert!(!Session::is_history_symbol("foo"));
     }
 
     #[test]
     fn test_get_result_invalid_symbol() {
-        let session = ReplSession::new();
+        let session = test_session();
         assert!(session.get_result("foo").is_none());
         assert!(session.get_result("****").is_none());
-        assert!(session.get_result("+").is_none()); // + is expression, not result
+        assert!(session.get_result("+").is_none());
     }
 
     #[test]
     fn test_get_expression_invalid_symbol() {
-        let session = ReplSession::new();
+        let session = test_session();
         assert!(session.get_expression("foo").is_none());
         assert!(session.get_expression("++++").is_none());
-        assert!(session.get_expression("*").is_none()); // * is result, not expression
+        assert!(session.get_expression("*").is_none());
     }
 
-    // === Display mode setting tests ===
-
-    #[test]
-    fn test_session_set_display_mode() {
-        let mut session = ReplSession::new();
-        assert_eq!(session.display_mode(), DisplayMode::Sexpr);
-
-        session.set_display_mode(DisplayMode::Png);
-        assert_eq!(session.display_mode(), DisplayMode::Png);
-
-        session.set_display_mode(DisplayMode::MusicXml);
-        assert_eq!(session.display_mode(), DisplayMode::MusicXml);
-    }
-
-    // === Terminal warning tests ===
-
-    #[test]
-    fn test_session_terminal_warning() {
-        let mut session = ReplSession::new();
-        assert!(!session.has_warned_terminal_support());
-
-        session.set_warned_terminal_support();
-        assert!(session.has_warned_terminal_support());
-    }
-
-    // === get_history_value tests ===
+    // ===================================================================
+    // get_history_value tests
+    // ===================================================================
 
     #[test]
     fn test_get_history_value_result() {
-        let mut session = ReplSession::new();
+        let mut session = test_session();
         session.push_result(test_score("Test"));
 
         let value = session.get_history_value("*");
@@ -537,7 +1175,7 @@ mod tests {
 
     #[test]
     fn test_get_history_value_expression() {
-        let mut session = ReplSession::new();
+        let mut session = test_session();
         session.push_expression(test_sexpr("Test"));
 
         let value = session.get_history_value("+");
@@ -546,9 +1184,54 @@ mod tests {
 
     #[test]
     fn test_get_history_value_none() {
-        let session = ReplSession::new();
+        let session = test_session();
         assert!(session.get_history_value("*").is_none());
         assert!(session.get_history_value("+").is_none());
         assert!(session.get_history_value("foo").is_none());
+    }
+
+    // ===================================================================
+    // Session Debug trait test
+    // ===================================================================
+
+    #[test]
+    fn test_session_debug() {
+        let session = test_session();
+        let debug = format!("{:?}", session);
+        assert!(debug.contains("Session"));
+        assert!(debug.contains("test-session"));
+    }
+
+    // ===================================================================
+    // empty_score helper test
+    // ===================================================================
+
+    #[test]
+    fn test_empty_score_has_version() {
+        let score = empty_score();
+        assert_eq!(score.version, Some("4.0".to_string()));
+    }
+
+    #[test]
+    fn test_empty_score_has_no_parts() {
+        let score = empty_score();
+        assert!(score.parts.is_empty());
+    }
+
+    #[test]
+    fn test_empty_score_has_no_work() {
+        let score = empty_score();
+        assert!(score.work.is_none());
+    }
+
+    // Helper for creating empty measures in tests
+    fn empty_measure() -> crate::ir::measure::Measure {
+        crate::ir::measure::Measure {
+            number: String::new(),
+            implicit: None,
+            non_controlling: None,
+            width: None,
+            content: vec![],
+        }
     }
 }

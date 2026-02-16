@@ -22,9 +22,11 @@
 pub mod commands;
 pub mod config;
 pub mod display;
+pub mod env;
 pub mod error;
 pub mod highlighter;
 pub mod input;
+pub mod manager;
 pub mod prompt;
 #[cfg(feature = "render")]
 pub mod render;
@@ -32,6 +34,7 @@ pub mod session;
 pub mod validator;
 
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 
 use reedline::{FileBackedHistory, Reedline, Signal};
 
@@ -41,12 +44,15 @@ use crate::sexpr::{Sexpr, print_sexpr};
 
 pub use error::{ReplError, ReplResult};
 pub use input::{ChatKind, InputKind};
-pub use session::{DisplayMode, HistoryValue, RenderOptions, ReplSession};
+pub use session::{
+    DisplayMode, HistoryValue, RenderOptions, Session, SessionId, SessionMetadata, SessionSummary,
+};
 
 use commands::CommandResult;
 use config::ReplConfig;
 use display::{format_banner, format_chat_stub, format_compile_error, format_result_for_mode};
 use input::classify;
+use manager::SessionManager;
 use prompt::FermataPrompt;
 use validator::FermataValidator;
 
@@ -56,10 +62,12 @@ pub struct Repl {
     editor: Reedline,
     /// Whether colors are enabled.
     use_colors: bool,
-    /// Session state (history, display mode, etc.)
-    session: ReplSession,
+    /// Session manager (tracks all sessions, active session).
+    sessions: SessionManager,
     /// Configuration
     config: ReplConfig,
+    /// Shared handle to the prompt's session name (for updating on session switch).
+    prompt_session_name: Arc<Mutex<String>>,
 }
 
 impl Repl {
@@ -71,22 +79,28 @@ impl Repl {
     pub fn new(use_colors: bool) -> ReplResult<Self> {
         let editor = Self::create_editor(use_colors)?;
         let config = ReplConfig::load()?;
+        let sessions = SessionManager::with_default_session();
+        let initial_name = sessions
+            .active()
+            .map(|s| s.name().to_string())
+            .unwrap_or_default();
         Ok(Self {
             editor,
             use_colors,
-            session: ReplSession::new(),
+            sessions,
             config,
+            prompt_session_name: Arc::new(Mutex::new(initial_name)),
         })
     }
 
-    /// Get a reference to the session.
-    pub fn session(&self) -> &ReplSession {
-        &self.session
+    /// Get the session manager.
+    pub fn sessions(&self) -> &SessionManager {
+        &self.sessions
     }
 
-    /// Get a mutable reference to the session.
-    pub fn session_mut(&mut self) -> &mut ReplSession {
-        &mut self.session
+    /// Get a mutable reference to the session manager.
+    pub fn sessions_mut(&mut self) -> &mut SessionManager {
+        &mut self.sessions
     }
 
     /// Create the reedline editor with history, validation, and syntax highlighting.
@@ -133,6 +147,14 @@ impl Repl {
         let _ = std::io::stderr().flush();
 
         let prompt = FermataPrompt::new(self.use_colors);
+
+        // Initialize the prompt session name from the active session
+        if let Some(session) = self.sessions.active() {
+            prompt.set_session_name(session.name());
+        }
+
+        // Store the handle so handle_command can update the prompt session name
+        self.prompt_session_name = prompt.session_name_handle();
 
         loop {
             match self.editor.read_line(&prompt) {
@@ -198,22 +220,27 @@ impl Repl {
 
         // Step 2: Check if it's a bare history symbol
         if let Sexpr::Symbol(sym) = &sexpr {
-            if ReplSession::is_history_symbol(sym) {
+            if Session::is_history_symbol(sym) {
                 self.display_history_value(sym);
                 return;
             }
         }
 
+        let session = self
+            .sessions
+            .active_mut()
+            .expect("default session is always created on startup");
+
         // Step 3: Compile the expression
         match compile(source) {
             Ok(score) => {
                 // Store the expression and result in history
-                self.session.push_expression(sexpr);
-                self.session.push_result(score.clone());
+                session.push_expression(sexpr);
+                session.push_result(score.clone());
 
                 // Display the result based on current display mode
-                let mode = self.session.display_mode();
-                let options = self.session.render_options();
+                let mode = session.display_mode();
+                let options = session.render_options();
                 if let Some(output) =
                     format_result_for_mode(&score, mode, self.use_colors, &options)
                 {
@@ -228,11 +255,16 @@ impl Repl {
 
     /// Display a history value (*, **, ***, +, ++, +++)
     fn display_history_value(&self, symbol: &str) {
-        match self.session.get_history_value(symbol) {
+        let session = self
+            .sessions
+            .active()
+            .expect("default session is always created on startup");
+
+        match session.get_history_value(symbol) {
             Some(HistoryValue::Result(score)) => {
                 // Display result based on current display mode
-                let mode = self.session.display_mode();
-                let options = self.session.render_options();
+                let mode = session.display_mode();
+                let options = session.render_options();
                 if let Some(output) =
                     format_result_for_mode(&score, mode, self.use_colors, &options)
                 {
@@ -260,7 +292,7 @@ impl Repl {
     ///
     /// Returns `true` if the REPL should exit.
     fn handle_command(&mut self, cmd: &str, use_colors: bool) -> ReplResult<bool> {
-        match commands::dispatch(cmd, &mut self.session, use_colors)? {
+        match commands::dispatch(cmd, &mut self.sessions, use_colors)? {
             CommandResult::Continue => Ok(false),
             CommandResult::Exit => Ok(true),
             CommandResult::Output(msg) => {
@@ -274,6 +306,16 @@ impl Repl {
             }
             CommandResult::ShowBanner => {
                 self.print_banner();
+                Ok(false)
+            }
+            CommandResult::SessionChanged => {
+                // Update the prompt's session name to reflect the new active session
+                if let Some(session) = self.sessions.active() {
+                    let name = session.name().to_string();
+                    if let Ok(mut guard) = self.prompt_session_name.lock() {
+                        *guard = name;
+                    }
+                }
                 Ok(false)
             }
         }
