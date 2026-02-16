@@ -40,9 +40,24 @@ Two `EntryKind` variants are implemented here: **Eval** and **Command**. The rem
 
 ```rust
 pub struct HistoryEntry {
-    pub index: u64,                // Monotonic, gapless, 1-based
-    pub timestamp: SystemTime,     // Wall-clock time (std::time, not chrono)
-    pub kind: EntryKind,           // What happened
+    index: u64,                    // Monotonic, gapless, 1-based (private)
+    timestamp: SystemTime,         // Wall-clock time (private)
+    kind: EntryKind,               // What happened (private)
+}
+
+impl HistoryEntry {
+    /// Create entry with given index. Only callable from `Session::push_history`.
+    pub(super) fn new(index: u64, kind: EntryKind) -> Self {
+        Self {
+            index,
+            timestamp: SystemTime::now(),
+            kind,
+        }
+    }
+
+    pub fn index(&self) -> u64 { self.index }
+    pub fn timestamp(&self) -> SystemTime { self.timestamp }
+    pub fn kind(&self) -> &EntryKind { &self.kind }
 }
 ```
 
@@ -85,12 +100,35 @@ EntryKind::System {
 
 ```rust
 pub struct HistoryQuery {
-    pub from_index: Option<u64>,
-    pub to_index: Option<u64>,
-    pub since: Option<Duration>,      // std::time::Duration
-    pub kinds: Vec<EntryKindFilter>,
-    pub text_search: Option<String>,
-    pub limit: Option<usize>,
+    from_index: Option<u64>,          // Private fields
+    to_index: Option<u64>,
+    since: Option<Duration>,          // std::time::Duration
+    kinds: Vec<EntryKindFilter>,
+    text_search: Option<String>,
+    limit: Option<usize>,
+}
+
+impl HistoryQuery {
+    pub fn new() -> Self { Self::default() }
+
+    /// Consuming builder methods (take `mut self`, return `Self`)
+    pub fn range(mut self, from: Option<u64>, to: Option<u64>) -> Self {
+        self.from_index = from;
+        self.to_index = to;
+        self
+    }
+
+    pub fn code_only(mut self) -> Self {
+        self.kinds = vec![EntryKindFilter::Eval];
+        self
+    }
+
+    // ... other builder methods consume self and return Self
+
+    /// Execute query (non-consuming, for re-execution)
+    pub fn execute<'a>(&self, history: &'a [HistoryEntry]) -> Vec<&'a HistoryEntry> {
+        // ... query logic
+    }
 }
 ```
 
@@ -151,10 +189,25 @@ use serde::{Deserialize, Serialize};
 /// A single history entry.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HistoryEntry {
-    pub index: u64,
+    index: u64,
     #[serde(with = "systemtime_serde")]
-    pub timestamp: SystemTime,
-    pub kind: EntryKind,
+    timestamp: SystemTime,
+    kind: EntryKind,
+}
+
+impl HistoryEntry {
+    /// Create entry with given index. Only callable from `Session::push_history`.
+    pub(super) fn new(index: u64, kind: EntryKind) -> Self {
+        Self {
+            index,
+            timestamp: SystemTime::now(),
+            kind,
+        }
+    }
+
+    pub fn index(&self) -> u64 { self.index }
+    pub fn timestamp(&self) -> SystemTime { self.timestamp }
+    pub fn kind(&self) -> &EntryKind { &self.kind }
 }
 
 /// The type of a history entry.
@@ -206,7 +259,10 @@ pub enum EntryKindFilter {
 
 | Method | Returns | Description |
 |--------|---------|-------------|
-| `new(index, kind)` | `Self` | Create entry with current timestamp |
+| `new(index, kind)` | `Self` | Create entry with current timestamp (`pub(super)` only) |
+| `index()` | `u64` | Get the entry's index |
+| `timestamp()` | `SystemTime` | Get the entry's timestamp |
+| `kind()` | `&EntryKind` | Get reference to the entry kind |
 | `is_eval()` | `bool` | Check if Eval variant |
 | `is_command()` | `bool` | Check if Command variant |
 | `text_content()` | `&str` | Searchable text (input for Eval, raw for Command) |
@@ -233,12 +289,58 @@ use super::history::{EntryKindFilter, HistoryEntry};
 /// A composable query over history entries.
 #[derive(Debug, Clone, Default)]
 pub struct HistoryQuery {
-    pub from_index: Option<u64>,
-    pub to_index: Option<u64>,
-    pub since: Option<Duration>,
-    pub kinds: Vec<EntryKindFilter>,
-    pub text_search: Option<String>,
-    pub limit: Option<usize>,
+    from_index: Option<u64>,
+    to_index: Option<u64>,
+    since: Option<Duration>,
+    kinds: Vec<EntryKindFilter>,
+    text_search: Option<String>,
+    limit: Option<usize>,
+}
+
+impl HistoryQuery {
+    pub fn new() -> Self { Self::default() }
+
+    // Consuming builder methods (take `mut self`, return `Self`)
+    pub fn range(mut self, from: Option<u64>, to: Option<u64>) -> Self {
+        self.from_index = from;
+        self.to_index = to;
+        self
+    }
+
+    pub fn code_only(mut self) -> Self {
+        self.kinds = vec![EntryKindFilter::Eval];
+        self
+    }
+
+    pub fn chat_only(mut self) -> Self {
+        self.kinds = vec![EntryKindFilter::AiMessage, EntryKindFilter::UserMessage];
+        self
+    }
+
+    pub fn system_only(mut self) -> Self {
+        self.kinds = vec![EntryKindFilter::System];
+        self
+    }
+
+    pub fn grep(mut self, pattern: String) -> Self {
+        self.text_search = Some(pattern);
+        self
+    }
+
+    pub fn since_duration(mut self, dur: Duration) -> Self {
+        self.since = Some(dur);
+        self
+    }
+
+    pub fn limit(mut self, n: usize) -> Self {
+        self.limit = Some(n);
+        self
+    }
+
+    /// Execute query on history slice (non-consuming for re-execution).
+    pub fn execute<'a>(&self, history: &'a [HistoryEntry]) -> Vec<&'a HistoryEntry> {
+        // ... query logic
+    }
 }
 ```
 
@@ -246,20 +348,41 @@ pub struct HistoryQuery {
 
 | Method | Description |
 |--------|-------------|
-| `range(from, to)` | Set index range (inclusive) |
-| `code_only()` | Filter to Eval entries |
-| `chat_only()` | Filter to AiMessage + UserMessage |
-| `system_only()` | Filter to System events |
-| `grep(pattern)` | Case-insensitive substring search |
-| `since_duration(dur)` | Time filter |
-| `limit(n)` | Maximum results (from the end) |
-| `execute(history)` | Run query, return matching `&HistoryEntry` refs |
+| `new()` | Create empty query (matches all) |
+| `range(from, to)` | Set index range (inclusive), consumes self |
+| `code_only()` | Filter to Eval entries, consumes self |
+| `chat_only()` | Filter to AiMessage + UserMessage, consumes self |
+| `system_only()` | Filter to System events, consumes self |
+| `grep(pattern)` | Case-insensitive substring search, consumes self |
+| `since_duration(dur)` | Time filter, consumes self |
+| `limit(n)` | Maximum results (from the end), consumes self |
+| `execute(&[HistoryEntry])` | Run query, return matching `&HistoryEntry` refs (non-consuming) |
 
 **Helper functions:**
 
 ```rust
+/// Error type for duration parsing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ParseDurationError {
+    MissingNumber,
+    InvalidNumber(String),
+    UnknownSuffix(String),
+    Empty,
+}
+
+impl Display for ParseDurationError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::MissingNumber => write!(f, "duration must start with a number"),
+            Self::InvalidNumber(s) => write!(f, "invalid number: '{}'", s),
+            Self::UnknownSuffix(s) => write!(f, "unknown suffix: '{}' (use s, m, h, or d)", s),
+            Self::Empty => write!(f, "duration string is empty"),
+        }
+    }
+}
+
 /// Parse a duration string: "10m", "1h", "30s", "2d"
-pub fn parse_duration(input: &str) -> Option<Duration>;
+pub fn parse_duration(input: &str) -> Result<Duration, ParseDurationError>;
 
 /// Parse a range string: "10:20", "5:", ":15", "42"
 pub fn parse_range(input: &str) -> (Option<u64>, Option<u64>);
@@ -280,15 +403,20 @@ Add the history `Vec` to the `Session` struct (from Milestone 2):
 ```rust
 pub struct Session {
     // ... existing fields from M2 ...
-    /// Typed history of all interactions in this session.
-    pub history: Vec<HistoryEntry>,
+    /// Typed history of all interactions in this session (private).
+    history: Vec<HistoryEntry>,
 }
 ```
 
-New method:
+New methods:
 
 ```rust
 impl Session {
+    /// Get slice of all history entries for querying.
+    pub fn history(&self) -> &[HistoryEntry] {
+        &self.history
+    }
+
     /// Push a history entry. Uses the next index automatically.
     pub fn push_history(&mut self, kind: EntryKind) -> u64 {
         let idx = self.advance_index();
@@ -327,6 +455,7 @@ Add history display functions to the existing `display.rs`:
 
 ```rust
 /// Format a history entry for REPL display.
+/// Uses entry.index(), entry.kind() accessor methods.
 pub fn format_history_entry(entry: &HistoryEntry, use_colors: bool) -> String;
 
 /// Format a list of history entries.
@@ -396,6 +525,17 @@ Flags and ranges can be combined freely. Multiple flags are AND-composed.
 | `d`, `day`, `days` | Days |
 
 Also add to `:help` general help text and add a `:help history` topic.
+
+**Error handling:**
+
+When `parse_duration` fails, display the `ParseDurationError` message to the user:
+
+```rust
+match parse_duration(arg) {
+    Ok(dur) => query = query.since_duration(dur),
+    Err(e) => return Err(format!("Invalid duration: {}", e)),
+}
+```
 
 ---
 
@@ -498,7 +638,16 @@ if let Some(session) = self.sessions.active() {
 }
 ```
 
-This requires adding a `set_counter` method to `FermataPrompt` that stores to the `AtomicUsize`.
+This requires adding a `set_counter` method to `FermataPrompt`:
+
+```rust
+impl FermataPrompt {
+    /// Set counter to specific value for session sync.
+    pub fn set_counter(&self, value: usize) {
+        self.counter.store(value, Ordering::Relaxed);
+    }
+}
+```
 
 ---
 
@@ -525,9 +674,29 @@ src/repl/
 
 ---
 
+## Trait Implementations
+
+| Type | Derives / Impls |
+|------|----------------|
+| `HistoryEntry` | `Debug, Clone, Serialize, Deserialize` |
+| `EntryKind` | `Debug, Clone, Serialize, Deserialize` + `#[serde(tag = "type")]` |
+| `SystemEvent` | `Debug, Clone, Serialize, Deserialize` |
+| `EntryKindFilter` | `Debug, Clone, Copy, PartialEq, Eq` |
+| `HistoryQuery` | `Debug, Clone, Default` |
+| `ParseDurationError` | `Debug, Clone, PartialEq, Eq` + `Display` |
+
+**Rationale:**
+- `HistoryEntry`, `EntryKind`, `SystemEvent` get `Serialize, Deserialize` for JSONL persistence.
+- `EntryKindFilter` gets `Copy` (fieldless enum used in comparisons).
+- `HistoryQuery` gets `Default` for empty "match all" query.
+- `ParseDurationError` gets `Display` for user-facing error messages.
+- All types get `Debug` for logging and test assertions.
+
+---
+
 ## Acceptance Criteria
 
-1. `HistoryEntry` struct with `index`, `timestamp` (`SystemTime`), and `EntryKind`
+1. `HistoryEntry` struct with private fields accessed via `index()`, `timestamp()`, and `kind()` methods
 2. `EntryKind` has all five variants (Eval, Command, AiMessage, UserMessage, System) — only Eval and Command are created by the REPL loop in this milestone
 3. Every expression evaluation creates an Eval entry in the active session's history
 4. Every command execution creates a Command entry in the active session's history
@@ -542,6 +711,7 @@ src/repl/
 13. The prompt counter synchronizes with the session's `next_index`
 14. History entries serialize to JSON (for future persistence)
 15. All unit tests and integration tests pass
+16. `HistoryEntry` fields are private; entries can only be created through `Session::push_history()`
 
 ---
 
@@ -562,6 +732,16 @@ src/repl/
 7. **Prompt counter synchronization.** The `FermataPrompt`'s `AtomicUsize` counter is updated to match `session.next_index` after each interaction and when switching sessions. This means the number shown in the prompt (`𝄐 [session-name] [n] ❱`) corresponds directly to the index that the next history entry will receive.
 
 8. **No separate `src/history/` module tree.** History types go in `src/repl/history.rs` and query types in `src/repl/query.rs` to match the flat module structure established in Milestones 1.5 and 2. All REPL infrastructure lives under `src/repl/`.
+
+9. **Private fields on `HistoryEntry` (AP-06, TD-05, TD-17).** Fields are private with accessor methods. Constructor is `pub(super)` so only `Session::push_history()` can create entries, enforcing the monotonic index invariant. Matches `SessionMetadata` pattern from Milestone 2.
+
+10. **Consuming builder on `HistoryQuery` (AP-11, TD-03).** All builder methods take `mut self` and return `Self`. The `execute()` method takes `&self` (non-consuming) for re-execution on different data.
+
+11. **`execute()` accepts `&[HistoryEntry]` not `&Vec<HistoryEntry>` (AP-02).** `Session::history()` returns `&[HistoryEntry]`. This follows standard Rust idiom of accepting the most general borrow type.
+
+12. **`parse_duration` returns `Result`, not `Option`.** Allows `:history --since` to show specific error messages. Follows Milestone 2 convention (Implementation Note 10).
+
+13. **Session name validation.** No validation newtype needed—session names have no documented invariants. The `SessionId` slug (already a newtype) provides normalized identifiers.
 
 ---
 
