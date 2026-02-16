@@ -77,6 +77,14 @@ impl FermataPrompt {
     pub fn increment(&self) {
         self.counter.fetch_add(1, Ordering::Relaxed);
     }
+
+    /// Set the counter to a specific value for session synchronization.
+    ///
+    /// Called after `push_history` advances `session.next_index` so that the
+    /// prompt number matches the index that the next history entry will receive.
+    pub fn set_counter(&self, value: usize) {
+        self.counter.store(value, Ordering::Relaxed);
+    }
 }
 
 impl Prompt for FermataPrompt {
@@ -296,5 +304,33 @@ mod tests {
 
         prompt.set_session_name("my-session");
         assert_eq!(prompt.current_session_name(), "my-session");
+    }
+
+    #[test]
+    fn test_prompt_set_counter() {
+        let prompt = FermataPrompt::new(false);
+        prompt.set_session_name("s");
+
+        assert!(prompt.render_prompt_left().contains("[1]"));
+
+        prompt.set_counter(42);
+        assert!(prompt.render_prompt_left().contains("[42]"));
+    }
+
+    #[test]
+    fn test_prompt_set_counter_zero() {
+        let prompt = FermataPrompt::new(false);
+        prompt.set_session_name("s");
+        prompt.set_counter(0);
+        assert!(prompt.render_prompt_left().contains("[0]"));
+    }
+
+    #[test]
+    fn test_prompt_set_counter_then_increment() {
+        let prompt = FermataPrompt::new(false);
+        prompt.set_session_name("s");
+        prompt.set_counter(10);
+        prompt.increment();
+        assert!(prompt.render_prompt_left().contains("[11]"));
     }
 }

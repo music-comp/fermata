@@ -25,9 +25,11 @@ pub mod display;
 pub mod env;
 pub mod error;
 pub mod highlighter;
+pub mod history;
 pub mod input;
 pub mod manager;
 pub mod prompt;
+pub mod query;
 #[cfg(feature = "render")]
 pub mod render;
 pub mod session;
@@ -43,7 +45,9 @@ use crate::sexpr::parser::parse as parse_sexpr;
 use crate::sexpr::{Sexpr, print_sexpr};
 
 pub use error::{ReplError, ReplResult};
+pub use history::{EntryKind, EntryKindFilter, HistoryEntry, SystemEvent};
 pub use input::{ChatKind, InputKind};
+pub use query::{HistoryQuery, ParseDurationError};
 pub use session::{
     DisplayMode, HistoryValue, RenderOptions, Session, SessionId, SessionMetadata, SessionSummary,
 };
@@ -160,7 +164,10 @@ impl Repl {
             match self.editor.read_line(&prompt) {
                 Ok(Signal::Success(line)) => {
                     let should_exit = self.handle_input(&line)?;
-                    prompt.increment();
+                    // Sync prompt counter with session's next_index
+                    if let Some(session) = self.sessions.active() {
+                        prompt.set_counter(session.next_index() as usize);
+                    }
                     if should_exit {
                         break;
                     }
@@ -213,7 +220,16 @@ impl Repl {
         let sexpr = match parse_sexpr(source) {
             Ok(s) => s,
             Err(e) => {
-                println!("{}", format_compile_error(&e.into(), self.use_colors));
+                // Record the parse error in history
+                let error_str = format_compile_error(&e.into(), self.use_colors);
+                if let Some(session) = self.sessions.active_mut() {
+                    session.push_history(history::EntryKind::Eval {
+                        input: source.to_string(),
+                        result: None,
+                        error: Some(error_str.clone()),
+                    });
+                }
+                println!("{}", error_str);
                 return;
             }
         };
@@ -226,29 +242,51 @@ impl Repl {
             }
         }
 
-        let session = self
-            .sessions
-            .active_mut()
-            .expect("default session is always created on startup");
-
         // Step 3: Compile the expression
         match compile(source) {
             Ok(score) => {
-                // Store the expression and result in history
+                let session = self
+                    .sessions
+                    .active_mut()
+                    .expect("default session is always created on startup");
+
+                // Store in Lisp-style history (existing)
                 session.push_expression(sexpr);
                 session.push_result(score.clone());
 
-                // Display the result based on current display mode
+                // Format the display string
                 let mode = session.display_mode();
                 let options = session.render_options();
-                if let Some(output) =
-                    format_result_for_mode(&score, mode, self.use_colors, &options)
-                {
+                let display_str = format_result_for_mode(&score, mode, self.use_colors, &options);
+
+                // Record in indexed history (new)
+                session.push_history(history::EntryKind::Eval {
+                    input: source.to_string(),
+                    result: display_str.clone(),
+                    error: None,
+                });
+
+                // Display the result
+                if let Some(output) = display_str {
                     println!("{}", output);
                 }
             }
             Err(e) => {
-                println!("{}", format_compile_error(&e, self.use_colors));
+                let error_str = format_compile_error(&e, self.use_colors);
+
+                let session = self
+                    .sessions
+                    .active_mut()
+                    .expect("default session is always created on startup");
+
+                // Record the error in indexed history (new)
+                session.push_history(history::EntryKind::Eval {
+                    input: source.to_string(),
+                    result: None,
+                    error: Some(error_str.clone()),
+                });
+
+                println!("{}", error_str);
             }
         }
     }
@@ -292,21 +330,23 @@ impl Repl {
     ///
     /// Returns `true` if the REPL should exit.
     fn handle_command(&mut self, cmd: &str, use_colors: bool) -> ReplResult<bool> {
-        match commands::dispatch(cmd, &mut self.sessions, use_colors)? {
-            CommandResult::Continue => Ok(false),
-            CommandResult::Exit => Ok(true),
+        let result = commands::dispatch(cmd, &mut self.sessions, use_colors)?;
+
+        let (output_text, should_exit) = match &result {
+            CommandResult::Continue => (None, false),
+            CommandResult::Exit => (None, true),
             CommandResult::Output(msg) => {
                 println!("{}", msg);
-                Ok(false)
+                (Some(msg.clone()), false)
             }
             CommandResult::DisplayModeChanged(mode) => {
                 let msg = format!("Display mode set to: {}", mode.name());
                 println!("{}", display::format_info(&msg, use_colors));
-                Ok(false)
+                (Some(msg), false)
             }
             CommandResult::ShowBanner => {
                 self.print_banner();
-                Ok(false)
+                (None, false)
             }
             CommandResult::SessionChanged => {
                 // Update the prompt's session name to reflect the new active session
@@ -316,9 +356,21 @@ impl Repl {
                         *guard = name;
                     }
                 }
-                Ok(false)
+                (None, false)
+            }
+        };
+
+        // Record in history (except quit)
+        if !should_exit {
+            if let Some(session) = self.sessions.active_mut() {
+                session.push_history(history::EntryKind::Command {
+                    raw: cmd.to_string(),
+                    output: output_text,
+                });
             }
         }
+
+        Ok(should_exit)
     }
 
     /// Print the banner.
@@ -378,5 +430,54 @@ mod tests {
         // Verify ReplError is accessible
         let err = ReplError::message("test");
         assert!(err.to_string().contains("test"));
+    }
+
+    // === New re-export tests for M3 types ===
+
+    #[test]
+    fn test_history_entry_reexport() {
+        // Verify HistoryEntry is accessible
+        let entry = HistoryEntry::new(
+            1,
+            EntryKind::Eval {
+                input: "test".to_string(),
+                result: None,
+                error: None,
+            },
+        );
+        assert_eq!(entry.index(), 1);
+    }
+
+    #[test]
+    fn test_entry_kind_reexport() {
+        // Verify EntryKind is accessible
+        let _kind = EntryKind::Command {
+            raw: "help".to_string(),
+            output: None,
+        };
+    }
+
+    #[test]
+    fn test_entry_kind_filter_reexport() {
+        // Verify EntryKindFilter is accessible
+        let _filter = EntryKindFilter::Eval;
+    }
+
+    #[test]
+    fn test_system_event_reexport() {
+        // Verify SystemEvent is accessible
+        let _event = SystemEvent::ReplStarted;
+    }
+
+    #[test]
+    fn test_history_query_reexport() {
+        // Verify HistoryQuery is accessible
+        let _query = HistoryQuery::new();
+    }
+
+    #[test]
+    fn test_parse_duration_error_reexport() {
+        // Verify ParseDurationError is accessible
+        let _err = ParseDurationError::Empty;
     }
 }

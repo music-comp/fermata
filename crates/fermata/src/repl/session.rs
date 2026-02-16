@@ -16,6 +16,7 @@ use crate::ir::score::ScorePartwise;
 use crate::sexpr::Sexpr;
 
 use super::env::Environment;
+use super::history::{EntryKind, HistoryEntry};
 
 // ---------------------------------------------------------------------------
 // SessionId
@@ -290,6 +291,8 @@ pub struct Session {
     expressions: [Option<Sexpr>; 3],
     /// Whether we've warned about terminal image support.
     warned_terminal_support: bool,
+    /// Typed history of all interactions in this session.
+    history: Vec<HistoryEntry>,
 }
 
 /// Create an empty `ScorePartwise` suitable for a new session.
@@ -325,6 +328,7 @@ impl Session {
             results: [None, None, None],
             expressions: [None, None, None],
             warned_terminal_support: false,
+            history: Vec::new(),
         }
     }
 
@@ -360,6 +364,25 @@ impl Session {
     /// Get the current (next) history index without advancing.
     pub fn next_index(&self) -> u64 {
         self.next_index
+    }
+
+    // --- Typed History ---
+
+    /// Get a slice of all history entries for querying.
+    pub fn history(&self) -> &[HistoryEntry] {
+        &self.history
+    }
+
+    /// Push a history entry. Uses the next index automatically.
+    ///
+    /// Returns the index assigned to the new entry. This is the single
+    /// entry point for creating indexed history entries, enforcing the
+    /// monotonic, gapless index invariant.
+    pub fn push_history(&mut self, kind: EntryKind) -> u64 {
+        let idx = self.advance_index();
+        let entry = HistoryEntry::new(idx, kind);
+        self.history.push(entry);
+        idx
     }
 
     // --- Score ---
@@ -544,6 +567,7 @@ pub type ReplSession = Session;
 mod tests {
     use super::*;
     use crate::ir::score::Work;
+    use crate::repl::history::{EntryKind, HistoryEntry};
 
     // Helper to create a minimal ScorePartwise for testing
     fn test_score(title: &str) -> ScorePartwise {
@@ -881,6 +905,109 @@ mod tests {
         assert_eq!(second, 2);
         assert_eq!(third, 3);
         assert_eq!(session.next_index(), 4);
+    }
+
+    // ===================================================================
+    // Session history (typed) tests
+    // ===================================================================
+
+    #[test]
+    fn test_session_history_initially_empty() {
+        let session = test_session();
+        assert!(session.history().is_empty());
+    }
+
+    #[test]
+    fn test_session_push_history_returns_index() {
+        let mut session = test_session();
+        let idx = session.push_history(EntryKind::Eval {
+            input: "(note c4 :q)".to_string(),
+            result: None,
+            error: None,
+        });
+        assert_eq!(idx, 1);
+    }
+
+    #[test]
+    fn test_session_push_history_advances_index() {
+        let mut session = test_session();
+        session.push_history(EntryKind::Eval {
+            input: "first".to_string(),
+            result: None,
+            error: None,
+        });
+        assert_eq!(session.next_index(), 2);
+    }
+
+    #[test]
+    fn test_session_push_history_stores_entry() {
+        let mut session = test_session();
+        session.push_history(EntryKind::Eval {
+            input: "(note c4 :q)".to_string(),
+            result: Some("(score ...)".to_string()),
+            error: None,
+        });
+
+        assert_eq!(session.history().len(), 1);
+        assert_eq!(session.history()[0].index(), 1);
+        assert!(session.history()[0].is_eval());
+    }
+
+    #[test]
+    fn test_session_push_history_monotonic_indices() {
+        let mut session = test_session();
+
+        let idx1 = session.push_history(EntryKind::Eval {
+            input: "first".to_string(),
+            result: None,
+            error: None,
+        });
+        let idx2 = session.push_history(EntryKind::Command {
+            raw: "help".to_string(),
+            output: None,
+        });
+        let idx3 = session.push_history(EntryKind::Eval {
+            input: "third".to_string(),
+            result: None,
+            error: None,
+        });
+
+        assert_eq!(idx1, 1);
+        assert_eq!(idx2, 2);
+        assert_eq!(idx3, 3);
+        assert_eq!(session.history().len(), 3);
+    }
+
+    #[test]
+    fn test_session_push_history_different_kinds() {
+        let mut session = test_session();
+
+        session.push_history(EntryKind::Eval {
+            input: "eval".to_string(),
+            result: None,
+            error: None,
+        });
+        session.push_history(EntryKind::Command {
+            raw: "cmd".to_string(),
+            output: None,
+        });
+
+        assert!(session.history()[0].is_eval());
+        assert!(session.history()[1].is_command());
+    }
+
+    #[test]
+    fn test_session_history_returns_slice() {
+        let mut session = test_session();
+        session.push_history(EntryKind::Eval {
+            input: "test".to_string(),
+            result: None,
+            error: None,
+        });
+
+        // Verify it returns &[HistoryEntry] (AP-02)
+        let history: &[HistoryEntry] = session.history();
+        assert_eq!(history.len(), 1);
     }
 
     // ===================================================================

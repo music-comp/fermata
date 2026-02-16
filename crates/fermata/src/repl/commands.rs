@@ -2,8 +2,10 @@
 
 use owo_colors::OwoColorize;
 
+use super::display::format_history_listing;
 use super::error::ReplResult;
 use super::manager::SessionManager;
+use super::query::{HistoryQuery, parse_duration, parse_range};
 use super::session::DisplayMode;
 
 /// Result of executing a command.
@@ -55,6 +57,12 @@ pub fn dispatch(
             Ok(cmd_settings(session))
         }
         "session" | "s" => cmd_session(args, sessions, use_colors),
+        "history" | "hist" => {
+            let session = sessions
+                .active()
+                .expect("default session is always created on startup");
+            Ok(handle_history(args, session.history(), use_colors))
+        }
         "" => Ok(CommandResult::Continue),
         other => Ok(CommandResult::Output(format!(
             "Unknown command: :{}\nType :help for available commands.",
@@ -298,6 +306,125 @@ fn cmd_session_info(sessions: &SessionManager, use_colors: bool) -> CommandResul
     }
 }
 
+/// Handle the :history command.
+///
+/// Parses arguments and builds a `HistoryQuery`, then executes it against
+/// the active session's history.
+fn handle_history(
+    args: &str,
+    history: &[super::history::HistoryEntry],
+    use_colors: bool,
+) -> CommandResult {
+    match parse_history_args(args) {
+        Ok(query) => {
+            let results = query.execute(history);
+            CommandResult::Output(format_history_listing(&results, use_colors))
+        }
+        Err(msg) => CommandResult::Output(msg),
+    }
+}
+
+/// Parse `:history` arguments into a `HistoryQuery`.
+///
+/// Supports:
+/// - Range: `10:20`, `5:`, `:15`, `42`
+/// - Flags: `--code`, `--chat`, `--system`, `--all`
+/// - `--grep <pattern>`
+/// - `--since <duration>`
+///
+/// Unrecognized arguments that look like a range (contain digits or `:`)
+/// are parsed as ranges. Other unrecognized flags produce an error.
+fn parse_history_args(args: &str) -> Result<HistoryQuery, String> {
+    let trimmed = args.trim();
+
+    // Default: show last 20 entries
+    if trimmed.is_empty() {
+        return Ok(HistoryQuery::new().limit(20));
+    }
+
+    let tokens: Vec<&str> = trimmed.split_whitespace().collect();
+    let mut query = HistoryQuery::new();
+    let mut has_range = false;
+    let mut has_limit = false;
+    let mut i = 0;
+
+    while i < tokens.len() {
+        let token = tokens[i];
+        match token {
+            "--code" => {
+                query = query.code_only();
+            }
+            "--chat" => {
+                query = query.chat_only();
+            }
+            "--system" => {
+                query = query.system_only();
+            }
+            "--all" => {
+                // No kind filter (default behavior, but explicit)
+                // Reset kinds by creating a fresh query with same other fields
+                // Since we use consuming builder, just don't add any kind filter
+            }
+            "--grep" => {
+                i += 1;
+                if i >= tokens.len() {
+                    return Err("--grep requires a search pattern".to_string());
+                }
+                query = query.grep(tokens[i].to_string());
+            }
+            "--since" => {
+                i += 1;
+                if i >= tokens.len() {
+                    return Err("--since requires a duration (e.g., 10m, 1h, 2d)".to_string());
+                }
+                match parse_duration(tokens[i]) {
+                    Ok(dur) => query = query.since_duration(dur),
+                    Err(e) => return Err(format!("Invalid duration: {}", e)),
+                }
+            }
+            "--limit" => {
+                i += 1;
+                if i >= tokens.len() {
+                    return Err("--limit requires a number".to_string());
+                }
+                match tokens[i].parse::<usize>() {
+                    Ok(n) => {
+                        query = query.limit(n);
+                        has_limit = true;
+                    }
+                    Err(_) => return Err(format!("Invalid limit: '{}'", tokens[i])),
+                }
+            }
+            other => {
+                // Check if it looks like a range or single index
+                if other.contains(':') || other.chars().all(|c| c.is_ascii_digit()) {
+                    let (from, to) = parse_range(other);
+                    query = query.range(from, to);
+                    has_range = true;
+                } else if other.starts_with("--") {
+                    return Err(format!(
+                        "Unknown flag: {}\nAvailable flags: --code, --chat, --system, --all, --grep <pat>, --since <dur>, --limit <n>",
+                        other
+                    ));
+                } else {
+                    return Err(format!(
+                        "Unexpected argument: '{}'\nType :help history for usage.",
+                        other
+                    ));
+                }
+            }
+        }
+        i += 1;
+    }
+
+    // If no range and no explicit limit, default to last 20
+    if !has_range && !has_limit {
+        query = query.limit(20);
+    }
+
+    Ok(query)
+}
+
 /// Format a SystemTime as a human-readable string.
 ///
 /// Produces output like "2026-02-15 14:30" using basic arithmetic on
@@ -352,8 +479,9 @@ fn cmd_help(topic: &str, use_colors: bool) -> CommandResult {
             "commands" | "cmd" => commands_help(use_colors),
             "expressions" | "expr" => expressions_help(use_colors),
             "chat" => chat_help(use_colors),
+            "history" | "hist" => history_help(use_colors),
             _ => format!(
-                "Unknown help topic: {}\n\nAvailable topics: commands, expressions, chat",
+                "Unknown help topic: {}\n\nAvailable topics: commands, expressions, chat, history",
                 topic
             ),
         }
@@ -406,6 +534,7 @@ fn general_help(use_colors: bool) -> String {
   {}   Set display mode (sexpr, musicxml, png, silent)
   {}             Show current settings
   {}   Session management (new, list, switch, info)
+  {} Show history (with optional filters)
 
 {}
   {}      Last 1-3 evaluated results
@@ -415,6 +544,7 @@ fn general_help(use_colors: bool) -> String {
   {}    Available REPL commands
   {} Fermata expression syntax
   {}        Chat message syntax
+  {}   History query syntax
 
 {}
   (score :title "My Song")
@@ -434,6 +564,7 @@ fn general_help(use_colors: bool) -> String {
         cmd(":set display <mode>", use_colors),
         cmd(":settings", use_colors),
         cmd(":session <cmd>", use_colors),
+        cmd(":history [opts]", use_colors),
         header("HISTORY VARIABLES:", use_colors),
         cmd("*, **, ***", use_colors),
         cmd("+, ++, +++", use_colors),
@@ -441,6 +572,7 @@ fn general_help(use_colors: bool) -> String {
         cmd(":help commands", use_colors),
         cmd(":help expressions", use_colors),
         cmd(":help chat", use_colors),
+        cmd(":help history", use_colors),
         header("EXAMPLES:", use_colors),
     )
 }
@@ -464,6 +596,13 @@ Commands start with ':' and control the REPL itself.
   {}  List all sessions (* marks active)
   {} Switch to a different session
   {}  Show active session details
+
+{}
+  {}         Show last 20 entries
+  {} Show range of entries
+  {}     Only Eval entries
+  {} Search entries by text
+  {}  Filter by time
 
 {}
   {}     S-expression output (default, for debugging)
@@ -490,6 +629,12 @@ Commands start with ':' and control the REPL itself.
         cmd(":session list, ls", use_colors),
         cmd(":session switch <id>", use_colors),
         cmd(":session info, i", use_colors),
+        header("HISTORY COMMANDS:", use_colors),
+        cmd(":history", use_colors),
+        cmd(":history 10:20", use_colors),
+        cmd(":history --code", use_colors),
+        cmd(":history --grep <pat>", use_colors),
+        cmd(":history --since <dur>", use_colors),
         header("DISPLAY MODES:", use_colors),
         cmd("sexpr", use_colors),
         cmd("musicxml", use_colors),
@@ -497,7 +642,7 @@ Commands start with ':' and control the REPL itself.
         cmd("midi", use_colors),
         cmd("png", use_colors),
         cmd("silent", use_colors),
-        header("Future commands (Phase 6a-M3+):", use_colors),
+        header("Future commands:", use_colors),
         cmd(":render", use_colors),
         cmd(":render page N", use_colors),
         cmd(":export <file>", use_colors),
@@ -590,9 +735,66 @@ Chat messages start with '/' and are used for communication
     )
 }
 
+/// Generate history help text.
+fn history_help(use_colors: bool) -> String {
+    format!(
+        r#"{}
+
+The :history command shows numbered entries from your session history.
+
+{}
+  {}              Show last 20 entries (default)
+  {}        Show entries 10 through 20
+  {}             Show just entry 42
+  {}           Show entries from 5 onward
+  {}           Show entries up to 15
+
+{}
+  {}        Only expression evaluations
+  {}        Only chat messages
+  {}      Only system events
+  {}         All entry types (no filter)
+
+{}
+  {}  Search entries containing "note"
+  {} Entries from the last 10 minutes
+
+{}
+  s, sec, seconds    Seconds
+  m, min, minutes    Minutes
+  h, hr, hours       Hours
+  d, day, days       Days
+
+{}
+  {} Eval entries in range
+  {} Search notes in last hour
+"#,
+        header("History Query", use_colors),
+        header("RANGES:", use_colors),
+        cmd(":history", use_colors),
+        cmd(":history 10:20", use_colors),
+        cmd(":history 42", use_colors),
+        cmd(":history 5:", use_colors),
+        cmd(":history :15", use_colors),
+        header("FILTERS:", use_colors),
+        cmd("--code", use_colors),
+        cmd("--chat", use_colors),
+        cmd("--system", use_colors),
+        cmd("--all", use_colors),
+        header("SEARCH:", use_colors),
+        cmd(":history --grep note", use_colors),
+        cmd(":history --since 10m", use_colors),
+        header("DURATION SUFFIXES:", use_colors),
+        header("COMBINED EXAMPLES:", use_colors),
+        cmd(":history 1:100 --code", use_colors),
+        cmd(":history --grep note --since 1h", use_colors),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::repl::history::EntryKind;
 
     #[test]
     fn test_dispatch_help() {
@@ -1205,6 +1407,399 @@ mod tests {
                 assert!(s.contains(":session list"));
                 assert!(s.contains(":session switch"));
                 assert!(s.contains(":session info"));
+            }
+            _ => panic!("Expected Output"),
+        }
+    }
+
+    // === :history command tests ===
+
+    // Helper to set up a session manager with some history entries
+    fn sessions_with_history() -> SessionManager {
+        let mut sessions = SessionManager::with_default_session();
+        {
+            let session = sessions.active_mut().unwrap();
+            session.push_history(EntryKind::Eval {
+                input: "(note c4 :q)".to_string(),
+                result: Some("(score ...)".to_string()),
+                error: None,
+            });
+            session.push_history(EntryKind::Command {
+                raw: "settings".to_string(),
+                output: Some("display: sexpr".to_string()),
+            });
+            session.push_history(EntryKind::Eval {
+                input: "(note d4 :h)".to_string(),
+                result: Some("(score ...)".to_string()),
+                error: None,
+            });
+            session.push_history(EntryKind::Eval {
+                input: "(chord c4 e4 g4)".to_string(),
+                result: None,
+                error: Some("Not yet supported".to_string()),
+            });
+            session.push_history(EntryKind::Command {
+                raw: "help".to_string(),
+                output: None,
+            });
+        }
+        sessions
+    }
+
+    #[test]
+    fn test_dispatch_history_default() {
+        let mut sessions = sessions_with_history();
+        let result = dispatch("history", &mut sessions, false).unwrap();
+        match result {
+            CommandResult::Output(s) => {
+                assert!(s.contains("In[1]:"));
+                assert!(s.contains("(note c4 :q)"));
+            }
+            _ => panic!("Expected Output"),
+        }
+    }
+
+    #[test]
+    fn test_dispatch_history_alias_hist() {
+        let mut sessions = sessions_with_history();
+        let result = dispatch("hist", &mut sessions, false).unwrap();
+        assert!(matches!(result, CommandResult::Output(_)));
+    }
+
+    #[test]
+    fn test_dispatch_history_with_range() {
+        let mut sessions = sessions_with_history();
+        let result = dispatch("history 2:4", &mut sessions, false).unwrap();
+        match result {
+            CommandResult::Output(s) => {
+                assert!(s.contains("In[2]:"));
+                assert!(s.contains("In[3]:"));
+                assert!(s.contains("In[4]:"));
+                assert!(!s.contains("In[1]:"));
+                assert!(!s.contains("In[5]:"));
+            }
+            _ => panic!("Expected Output"),
+        }
+    }
+
+    #[test]
+    fn test_dispatch_history_single_entry() {
+        let mut sessions = sessions_with_history();
+        let result = dispatch("history 3", &mut sessions, false).unwrap();
+        match result {
+            CommandResult::Output(s) => {
+                assert!(s.contains("In[3]:"));
+                assert!(s.contains("(note d4 :h)"));
+                assert!(!s.contains("In[1]:"));
+                assert!(!s.contains("In[2]:"));
+            }
+            _ => panic!("Expected Output"),
+        }
+    }
+
+    #[test]
+    fn test_dispatch_history_code_only() {
+        let mut sessions = sessions_with_history();
+        let result = dispatch("history --code", &mut sessions, false).unwrap();
+        match result {
+            CommandResult::Output(s) => {
+                assert!(s.contains("(note c4 :q)"));
+                assert!(s.contains("(note d4 :h)"));
+                assert!(s.contains("(chord c4 e4 g4)"));
+                // Commands should not appear
+                assert!(!s.contains(":settings"));
+                assert!(!s.contains(":help"));
+            }
+            _ => panic!("Expected Output"),
+        }
+    }
+
+    #[test]
+    fn test_dispatch_history_grep() {
+        let mut sessions = sessions_with_history();
+        let result = dispatch("history --grep note", &mut sessions, false).unwrap();
+        match result {
+            CommandResult::Output(s) => {
+                assert!(s.contains("(note c4 :q)"));
+                assert!(s.contains("(note d4 :h)"));
+                assert!(!s.contains("(chord"));
+            }
+            _ => panic!("Expected Output"),
+        }
+    }
+
+    #[test]
+    fn test_dispatch_history_since() {
+        let mut sessions = sessions_with_history();
+        // All entries are recent, so 1h should include all
+        let result = dispatch("history --since 1h", &mut sessions, false).unwrap();
+        match result {
+            CommandResult::Output(s) => {
+                assert!(s.contains("In[1]:"));
+            }
+            _ => panic!("Expected Output"),
+        }
+    }
+
+    #[test]
+    fn test_dispatch_history_combined_flags() {
+        let mut sessions = sessions_with_history();
+        let result = dispatch("history 1:5 --code --grep note", &mut sessions, false).unwrap();
+        match result {
+            CommandResult::Output(s) => {
+                assert!(s.contains("(note c4 :q)"));
+                assert!(s.contains("(note d4 :h)"));
+                assert!(!s.contains("(chord"));
+                assert!(!s.contains(":settings"));
+            }
+            _ => panic!("Expected Output"),
+        }
+    }
+
+    #[test]
+    fn test_dispatch_history_no_matches() {
+        let mut sessions = sessions_with_history();
+        let result = dispatch("history --grep xyzzy", &mut sessions, false).unwrap();
+        match result {
+            CommandResult::Output(s) => {
+                assert!(s.contains("(no matching entries)"));
+            }
+            _ => panic!("Expected Output"),
+        }
+    }
+
+    #[test]
+    fn test_dispatch_history_empty_session() {
+        let mut sessions = SessionManager::with_default_session();
+        let result = dispatch("history", &mut sessions, false).unwrap();
+        match result {
+            CommandResult::Output(s) => {
+                assert!(s.contains("(no matching entries)"));
+            }
+            _ => panic!("Expected Output"),
+        }
+    }
+
+    #[test]
+    fn test_dispatch_history_since_invalid() {
+        let mut sessions = sessions_with_history();
+        let result = dispatch("history --since abc", &mut sessions, false).unwrap();
+        match result {
+            CommandResult::Output(s) => {
+                assert!(s.contains("Invalid duration"));
+            }
+            _ => panic!("Expected Output"),
+        }
+    }
+
+    #[test]
+    fn test_dispatch_history_grep_missing_pattern() {
+        let mut sessions = sessions_with_history();
+        let result = dispatch("history --grep", &mut sessions, false).unwrap();
+        match result {
+            CommandResult::Output(s) => {
+                assert!(s.contains("requires a search pattern"));
+            }
+            _ => panic!("Expected Output"),
+        }
+    }
+
+    #[test]
+    fn test_dispatch_history_since_missing_duration() {
+        let mut sessions = sessions_with_history();
+        let result = dispatch("history --since", &mut sessions, false).unwrap();
+        match result {
+            CommandResult::Output(s) => {
+                assert!(s.contains("requires a duration"));
+            }
+            _ => panic!("Expected Output"),
+        }
+    }
+
+    #[test]
+    fn test_dispatch_history_unknown_flag() {
+        let mut sessions = sessions_with_history();
+        let result = dispatch("history --unknown", &mut sessions, false).unwrap();
+        match result {
+            CommandResult::Output(s) => {
+                assert!(s.contains("Unknown flag"));
+            }
+            _ => panic!("Expected Output"),
+        }
+    }
+
+    // === parse_history_args tests ===
+
+    #[test]
+    fn test_parse_history_args_empty_default_limit() {
+        let query = parse_history_args("").unwrap();
+        // Default: limit 20 (tested via execution)
+        let history: Vec<super::super::history::HistoryEntry> = vec![];
+        let results = query.execute(&history);
+        assert!(results.is_empty());
+    }
+
+    #[test]
+    fn test_parse_history_args_range() {
+        let query = parse_history_args("10:20").unwrap();
+        // Just verify it parses without error
+        let _ = format!("{:?}", query);
+    }
+
+    #[test]
+    fn test_parse_history_args_code_flag() {
+        let query = parse_history_args("--code").unwrap();
+        let _ = format!("{:?}", query);
+    }
+
+    #[test]
+    fn test_parse_history_args_chat_flag() {
+        let query = parse_history_args("--chat").unwrap();
+        let _ = format!("{:?}", query);
+    }
+
+    #[test]
+    fn test_parse_history_args_system_flag() {
+        let query = parse_history_args("--system").unwrap();
+        let _ = format!("{:?}", query);
+    }
+
+    #[test]
+    fn test_parse_history_args_all_flag() {
+        let query = parse_history_args("--all").unwrap();
+        let _ = format!("{:?}", query);
+    }
+
+    #[test]
+    fn test_parse_history_args_unexpected_word() {
+        let result = parse_history_args("foobar");
+        assert!(result.is_err());
+        assert!(result.unwrap_err().contains("Unexpected argument"));
+    }
+
+    // === :help history topic ===
+
+    #[test]
+    fn test_dispatch_help_topic_history() {
+        let mut sessions = SessionManager::with_default_session();
+        let result = dispatch("help history", &mut sessions, false).unwrap();
+        match result {
+            CommandResult::Output(s) => {
+                assert!(s.contains("History Query"));
+                assert!(s.contains("--code"));
+                assert!(s.contains("--grep"));
+                assert!(s.contains("--since"));
+            }
+            _ => panic!("Expected Output"),
+        }
+    }
+
+    #[test]
+    fn test_dispatch_help_topic_hist_alias() {
+        let mut sessions = SessionManager::with_default_session();
+        let result = dispatch("help hist", &mut sessions, false).unwrap();
+        match result {
+            CommandResult::Output(s) => {
+                assert!(s.contains("History Query"));
+            }
+            _ => panic!("Expected Output"),
+        }
+    }
+
+    #[test]
+    fn test_help_includes_history() {
+        let mut sessions = SessionManager::with_default_session();
+        let result = dispatch("help", &mut sessions, false).unwrap();
+        match result {
+            CommandResult::Output(s) => {
+                assert!(s.contains(":history"));
+            }
+            _ => panic!("Expected Output"),
+        }
+    }
+
+    #[test]
+    fn test_commands_help_includes_history() {
+        let mut sessions = SessionManager::with_default_session();
+        let result = dispatch("help commands", &mut sessions, false).unwrap();
+        match result {
+            CommandResult::Output(s) => {
+                assert!(s.contains(":history"));
+                assert!(s.contains("--code"));
+                assert!(s.contains("--grep"));
+                assert!(s.contains("--since"));
+            }
+            _ => panic!("Expected Output"),
+        }
+    }
+
+    #[test]
+    fn test_help_unknown_topic_includes_history() {
+        let mut sessions = SessionManager::with_default_session();
+        let result = dispatch("help xyz", &mut sessions, false).unwrap();
+        match result {
+            CommandResult::Output(s) => {
+                assert!(s.contains("history"));
+            }
+            _ => panic!("Expected Output"),
+        }
+    }
+
+    // === :set dark-mode tests ===
+
+    #[test]
+    fn test_dispatch_set_dark_mode_on() {
+        let mut sessions = SessionManager::with_default_session();
+        let result = dispatch("set dark-mode on", &mut sessions, false).unwrap();
+        match result {
+            CommandResult::Output(s) => assert!(s.contains("on")),
+            _ => panic!("Expected Output"),
+        }
+        assert_eq!(sessions.active().unwrap().dark_mode(), Some(true));
+    }
+
+    #[test]
+    fn test_dispatch_set_dark_mode_off() {
+        let mut sessions = SessionManager::with_default_session();
+        let result = dispatch("set dark-mode off", &mut sessions, false).unwrap();
+        match result {
+            CommandResult::Output(s) => assert!(s.contains("off")),
+            _ => panic!("Expected Output"),
+        }
+        assert_eq!(sessions.active().unwrap().dark_mode(), Some(false));
+    }
+
+    #[test]
+    fn test_dispatch_set_dark_mode_auto() {
+        let mut sessions = SessionManager::with_default_session();
+        sessions.active_mut().unwrap().set_dark_mode(Some(true));
+        let result = dispatch("set dark-mode auto", &mut sessions, false).unwrap();
+        match result {
+            CommandResult::Output(s) => assert!(s.contains("auto")),
+            _ => panic!("Expected Output"),
+        }
+        assert_eq!(sessions.active().unwrap().dark_mode(), None);
+    }
+
+    #[test]
+    fn test_dispatch_set_dark_mode_no_value() {
+        let mut sessions = SessionManager::with_default_session();
+        let result = dispatch("set dark-mode", &mut sessions, false).unwrap();
+        match result {
+            CommandResult::Output(s) => {
+                assert!(s.contains("Current dark mode"));
+            }
+            _ => panic!("Expected Output"),
+        }
+    }
+
+    #[test]
+    fn test_dispatch_set_dark_mode_invalid() {
+        let mut sessions = SessionManager::with_default_session();
+        let result = dispatch("set dark-mode maybe", &mut sessions, false).unwrap();
+        match result {
+            CommandResult::Output(s) => {
+                assert!(s.contains("Invalid dark mode"));
             }
             _ => panic!("Expected Output"),
         }
