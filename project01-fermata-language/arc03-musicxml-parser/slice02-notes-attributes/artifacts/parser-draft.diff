@@ -1,0 +1,263 @@
+--- crates/design/dev/0010-phase-3-milestone-2-core-note-attributes.md
++++ workbench/old/phase3-03-milestone2-core.md
+@@ -1,5 +1,5 @@
+-# Phase 3, Milestone 2: Core Note & Attributes
+-
+-> **Document Series:** 3 of 7
+-> **Tasks:** 2.1–2.5
++# Fermata Phase 3, Milestone 2: Core Note & Attributes
++
++> **Document Series:** 3 of 7  
++> **Tasks:** 2.1–2.5  
+ > **Focus:** Parsing notes, attributes, and the round-trip test
+@@ -11,3 +11,2 @@
+ This milestone implements the core parsing functionality:
+-
+ - `<attributes>` (key, time, clef, divisions)
+@@ -59,3 +58,3 @@
+     let mut measure_styles = Vec::new();
+-
++    
+     loop {
+@@ -83,3 +82,3 @@
+     }
+-
++    
+     Ok(Attributes {
+@@ -105,3 +104,3 @@
+     let id = reader.get_optional_attr(start, "id");
+-
++    
+     let mut fifths = None;
+@@ -109,3 +108,3 @@
+     let mut cancel = None;
+-
++    
+     loop {
+@@ -124,3 +123,3 @@
+     }
+-
++    
+     let fifths = fifths.ok_or_else(|| ParseError::MissingElement {
+@@ -130,3 +129,3 @@
+     })?;
+-
++    
+     Ok(Key {
+@@ -147,3 +146,3 @@
+     let id = reader.get_optional_attr(start, "id");
+-
++    
+     let mut beats_list = Vec::new();
+@@ -151,3 +150,3 @@
+     let mut senza_misura = None;
+-
++    
+     loop {
+@@ -166,3 +165,3 @@
+     }
+-
++    
+     let content = if let Some(sm) = senza_misura {
+@@ -177,3 +176,3 @@
+     };
+-
++    
+     Ok(Time {
+@@ -194,3 +193,3 @@
+     let id = reader.get_optional_attr(start, "id");
+-
++    
+     let mut sign = None;
+@@ -198,3 +197,3 @@
+     let mut clef_octave_change = None;
+-
++    
+     loop {
+@@ -213,3 +212,3 @@
+     }
+-
++    
+     let sign = sign.ok_or_else(|| ParseError::MissingElement {
+@@ -219,3 +218,3 @@
+     })?;
+-
++    
+     Ok(Clef {
+@@ -236,3 +235,2 @@
+ **Acceptance Criteria:**
+-
+ - [ ] Parse traditional key signatures (fifths + mode)
+@@ -307,3 +305,3 @@
+     let mut lyrics = Vec::new();
+-
++    
+     loop {
+@@ -321,3 +319,3 @@
+                     b"tie" => ties.push(parse_tie(reader, &e)?),
+-
++                    
+                     // Common note elements
+@@ -334,3 +332,3 @@
+                     b"lyric" => lyrics.push(parse_lyric(reader, &e)?),
+-
++                    
+                     _ => reader.skip_element()?,
+@@ -354,3 +352,3 @@
+     }
+-
++    
+     // Build full note content
+@@ -372,3 +370,3 @@
+     };
+-
++    
+     // Determine note content variant
+@@ -391,3 +389,3 @@
+     };
+-
++    
+     Ok(Note {
+@@ -417,3 +415,3 @@
+     let mut octave = None;
+-
++    
+     loop {
+@@ -432,3 +430,3 @@
+     }
+-
++    
+     Ok(Pitch {
+@@ -452,6 +450,6 @@
+         .unwrap_or(false);
+-
++    
+     let mut display_step = None;
+     let mut display_octave = None;
+-
++    
+     loop {
+@@ -469,3 +467,3 @@
+     }
+-
++    
+     Ok(Rest { display_step, display_octave, measure })
+@@ -488,3 +486,2 @@
+ **Acceptance Criteria:**
+-
+ - [ ] Parse regular notes with pitch and duration
+@@ -549,5 +546,5 @@
+         .and_then(|s| parse_yes_no(&s).ok());
+-
++    
+     let value = parse_accidental_value(&reader.read_text()?)?;
+-
++    
+     Ok(Accidental {
+@@ -569,3 +566,3 @@
+     let mut normal_dots = 0;
+-
++    
+     loop {
+@@ -590,3 +587,3 @@
+     }
+-
++    
+     Ok(TimeModification {
+@@ -609,3 +606,2 @@
+ **Acceptance Criteria:**
+-
+ - [ ] Parse tie start/stop
+@@ -627,5 +623,5 @@
+     let fan = reader.get_optional_attr(start, "fan"); // TODO: parse Fan enum
+-
++    
+     let value = parse_beam_value(&reader.read_text()?)?;
+-
++    
+     Ok(Beam {
+@@ -651,5 +647,5 @@
+         .and_then(|s| parse_yes_no(&s).ok());
+-
++    
+     let value = parse_notehead_value(&reader.read_text()?)?;
+-
++    
+     Ok(Notehead {
+@@ -682,3 +678,2 @@
+ **Acceptance Criteria:**
+-
+ - [ ] Parse beam values (begin, continue, end, forward/backward hook)
+@@ -706,12 +701,12 @@
+         let score = build_twinkle_score();
+-
++        
+         // First emission
+         let xml1 = emit(&score).expect("first emit should succeed");
+-
++        
+         // Parse back to IR
+         let parsed = parse(&xml1).expect("parse should succeed");
+-
++        
+         // Second emission
+         let xml2 = emit(&parsed).expect("second emit should succeed");
+-
++        
+         // XML should be identical
+@@ -726,3 +721,3 @@
+         let parsed = parse(&xml).expect("parse should succeed");
+-
++        
+         // Compare IR structures
+@@ -782,6 +777,6 @@
+ </score-partwise>"#;
+-
++        
+         // Parse
+         let parsed = parse(xml).expect("parse should succeed");
+-
++        
+         // Verify structure
+@@ -789,3 +784,3 @@
+         assert_eq!(parsed.parts[0].measures.len(), 1);
+-
++        
+         let measure = &parsed.parts[0].measures[0];
+@@ -795,3 +790,3 @@
+         assert_eq!(note_count, 4);
+-
++        
+         // Re-emit and re-parse (double round-trip)
+@@ -799,3 +794,3 @@
+         let re_parsed = parse(&re_emitted).expect("re-parse should succeed");
+-
++        
+         // Should be stable after two round-trips
+@@ -813,3 +808,3 @@
+         assert!(note.accidental.is_some());
+-
++        
+         // Test dots
+@@ -847,5 +842,5 @@
+ </score-partwise>"#;
+-
++        
+         let parsed = parse(xml).expect("should parse chord");
+-
++        
+         // Verify chord flags
+@@ -857,3 +852,3 @@
+             .collect();
+-
++        
+         assert_eq!(notes.len(), 3);
+@@ -862,3 +857,3 @@
+         assert!(notes[2].content.is_chord());  // Third note is chord
+-
++        
+         // Round-trip
+@@ -929,3 +924,2 @@
+ **Acceptance Criteria:**
+-
+ - [ ] `emit → parse → emit` produces identical XML

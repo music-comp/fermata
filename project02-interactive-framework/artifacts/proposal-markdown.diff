@@ -1,0 +1,77 @@
+--- crates/design/docs/05-active/0005-repl-session-management-and-collaborative-architecture.md
++++ workbench/old/fermata-interactive-framework-design-proposal.md
+@@ -1,15 +1 @@
+----
+-number: 5
+-title: "REPL, Session Management, and Collaborative Architecture"
+-author: "stable IDs"
+-component: All
+-tags: [change-me]
+-created: 2026-02-01
+-updated: 2026-02-01
+-state: Active
+-supersedes: null
+-superseded-by: null
+-version: 1.0
+----
+-
+ # REPL, Session Management, and Collaborative Architecture
+@@ -179,3 +165,2 @@
+ 
+-```rust
+ struct Session {
+@@ -191,3 +176,2 @@
+ }
+-```
+ 
+@@ -203,3 +187,2 @@
+ 
+-```rust
+ struct SessionManager {
+@@ -209,3 +192,2 @@
+ }
+-```
+ 
+@@ -219,3 +201,2 @@
+ 
+-```rust
+ struct HistoryEntry {
+@@ -249,3 +230,2 @@
+ }
+-```
+ 
+@@ -271,3 +251,2 @@
+ 
+-```
+ MCP Server thread(s)
+@@ -281,9 +260,8 @@
+       ▼
+-┌───────────────┐
+-│ REPL Loop     │  single-threaded serialization point
+-│               │
+-│ history: Vec  │  exclusively owned
++┌──────────────┐
++│ REPL Loop    │  single-threaded serialization point
++│              │
++│ history: Vec │  exclusively owned
+ │ next\_idx: u64│
+-└───────────────┘
+-```
++└──────────────┘
+ 
+@@ -295,3 +273,2 @@
+ 
+-```rust
+ struct HistoryQuery {
+@@ -313,3 +290,2 @@
+ }
+-```
+ 
+@@ -333,3 +309,2 @@
+ 
+-```rust
+ struct Notebook {
+@@ -373,3 +348,2 @@
+ }
+-```
+ 

@@ -1,0 +1,178 @@
+{
+  "version": 1,
+  "last_updated": "2026-02-03T03:57:17.605776Z",
+  "documents": {
+    "6": {
+      "metadata": {
+        "number": 6,
+        "title": "Fermata Crate Architecture",
+        "author": "both the",
+        "component": "All",
+        "tags": [
+          "change-me"
+        ],
+        "created": "2026-02-01",
+        "updated": "2026-02-01",
+        "state": "Final",
+        "supersedes": null,
+        "superseded-by": null,
+        "version": "1.0"
+      },
+      "path": "06-final/0006-fermata-crate-architecture.md",
+      "checksum": "4165796ee8b41c3a525bdf0cad1861ae8ee730bfe449ba5d56c42162b708e343",
+      "file_size": 12789,
+      "modified": "2026-02-02T01:42:30.083398198Z"
+    },
+    "3": {
+      "metadata": {
+        "number": 3,
+        "title": "MusicXML Schema Triage for Fermata",
+        "author": "making voices",
+        "component": "All",
+        "tags": [
+          "change-me"
+        ],
+        "created": "2026-01-31",
+        "updated": "2026-01-31",
+        "state": "Final",
+        "supersedes": null,
+        "superseded-by": null,
+        "version": "1.0"
+      },
+      "path": "06-final/0003-musicxml-schema-triage-for-fermata.md",
+      "checksum": "2944757e29d798d86b202c58d20d3fc4d270e84014307f8ce9aec9228429f255",
+      "file_size": 18506,
+      "modified": "2026-01-31T07:51:43.530052630Z"
+    },
+    "7": {
+      "metadata": {
+        "number": 7,
+        "title": "Fermata CLI Redesign Plan",
+        "author": "default with",
+        "component": "All",
+        "tags": [
+          "change-me"
+        ],
+        "created": "2026-02-02",
+        "updated": "2026-02-02",
+        "state": "Final",
+        "supersedes": null,
+        "superseded-by": null,
+        "version": "1.0"
+      },
+      "path": "06-final/0007-fermata-cli-redesign-plan.md",
+      "checksum": "b2fc0d0ca9432fada439d6c1beb0170584154c1164cd48f5ad39e3f37b3935d2",
+      "file_size": 6532,
+      "modified": "2026-02-03T03:57:08.601849715Z"
+    },
+    "8": {
+      "metadata": {
+        "number": 8,
+        "title": "REPL Image Rendering Architecture",
+        "author": "Duncan McGreggor",
+        "component": "All",
+        "tags": [
+          "change-me"
+        ],
+        "created": "2026-02-02",
+        "updated": "2026-02-02",
+        "state": "Active",
+        "supersedes": null,
+        "superseded-by": null,
+        "version": "1.0"
+      },
+      "path": "05-active/0008-repl-image-rendering-architecture.md",
+      "checksum": "1e669cf18bb49761ae7989f3eace59613ab6fcd6972f0a18557fa8e678cc4922",
+      "file_size": 7363,
+      "modified": "2026-02-03T03:56:03.029051506Z"
+    },
+    "2": {
+      "metadata": {
+        "number": 2,
+        "title": "MusicXML → Fermata IR Analysis Workflow",
+        "author": "Claude Code",
+        "component": "All",
+        "tags": [
+          "change-me"
+        ],
+        "created": "2026-01-31",
+        "updated": "2026-02-02",
+        "state": "Final",
+        "supersedes": null,
+        "superseded-by": null,
+        "version": "1.0"
+      },
+      "path": "06-final/0002-musicxml-fermata-ir-analysis-workflow.md",
+      "checksum": "15307f1b31876cc74487ec318806a8be3b92b9492d80c33b9f2d1128bafd0726",
+      "file_size": 6811,
+      "modified": "2026-02-02T06:23:19.937740691Z"
+    },
+    "1": {
+      "metadata": {
+        "number": 1,
+        "title": "Fermata Lisp — Project Inception",
+        "author": "Duncan McGreggor",
+        "component": "All",
+        "tags": [
+          "change-me"
+        ],
+        "created": "2026-01-30",
+        "updated": "2026-02-02",
+        "state": "Final",
+        "supersedes": null,
+        "superseded-by": null,
+        "version": "1.0"
+      },
+      "path": "06-final/0001-fermata-lisp-project-inception.md",
+      "checksum": "4a5655fb7871bca1f4f81a8d005af333cefd74f6715c47c457a2f15f660e046e",
+      "file_size": 14907,
+      "modified": "2026-02-02T06:23:34.260520429Z"
+    },
+    "5": {
+      "metadata": {
+        "number": 5,
+        "title": "REPL, Session Management, and Collaborative Architecture",
+        "author": "stable IDs",
+        "component": "All",
+        "tags": [
+          "change-me"
+        ],
+        "created": "2026-02-01",
+        "updated": "2026-02-01",
+        "state": "Active",
+        "supersedes": null,
+        "superseded-by": null,
+        "version": "1.0"
+      },
+      "path": "05-active/0005-repl-session-management-and-collaborative-architecture.md",
+      "checksum": "536ae81913b9705c7b7fb5c57a7a9bad6cb180464d4003a1372b413a72db00ad",
+      "file_size": 50038,
+      "modified": "2026-02-02T02:41:16.780802352Z"
+    },
+    "4": {
+      "metadata": {
+        "number": 4,
+        "title": "Fermata IR S-Expression Format Reference",
+        "author": "Duncan McGreggor",
+        "component": "All",
+        "tags": [
+          "ir",
+          "s-expression",
+          "phase-4",
+          "reference"
+        ],
+        "created": "2026-02-01",
+        "updated": "2026-02-01",
+        "state": "Final",
+        "supersedes": null,
+        "superseded-by": null,
+        "version": "1.1"
+      },
+      "path": "06-final/0004-fermata-ir-s-expression-format-reference.md",
+      "checksum": "8638077ad1a299ee17ef411341dac08df37ee15949d83296e95fd5d591542ad3",
+      "file_size": 25395,
+      "modified": "2026-02-01T17:35:39.859815833Z"
+    }
+  },
+  "next_number": 9
+}

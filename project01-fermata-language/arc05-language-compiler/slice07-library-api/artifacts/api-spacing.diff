@@ -1,0 +1,30 @@
+--- crates/design/dev/0030-high-level-library-api-plan.md
++++ workbench/old/high-level-api-plan.md
+@@ -5,3 +5,2 @@
+ Implement a clean, user-facing library API with:
+-
+ - `fermata::parse()` - Parse Fermata source to AST
+@@ -12,3 +11,2 @@
+ The codebase has three AST layers:
+-
+ 1. **`ast::*` in lib.rs** - Unused stubs (Score, Part, Note, etc.)
+@@ -18,3 +16,2 @@
+ Current internal flow:
+-
+ ```
+@@ -26,3 +23,2 @@
+ **Use the working `lang::ast` types** rather than the unused `lib.rs` stubs:
+-
+ - Already implemented and tested
+@@ -156,3 +152,2 @@
+ This includes removing ~320 lines from lib.rs:
+-
+ - `pub mod ast { ... }` block (lines 39-363)
+@@ -167,3 +162,2 @@
+ 3. Add doc tests for new API:
+-
+    ```rust
+@@ -174,3 +168,2 @@
+    ```
+-
+ 4. Update README example to use new API

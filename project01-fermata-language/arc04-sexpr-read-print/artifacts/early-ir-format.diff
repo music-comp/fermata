@@ -1,0 +1,661 @@
+--- crates/design/docs/06-final/0004-fermata-ir-s-expression-format-reference.md
++++ workbench/old/fermata-ir-sexpr-format-reference.md
+@@ -1,15 +1 @@
+----
+-number: 4
+-title: "Fermata IR S-Expression Format Reference"
+-author: "Duncan McGreggor"
+-component: All
+-tags: [ir, s-expression, phase-4, reference]
+-created: 2026-02-01
+-updated: 2026-02-01
+-state: Final
+-supersedes: null
+-superseded-by: null
+-version: 1.1
+----
+-
+ # Fermata IR S-Expression Format Reference
+@@ -17,3 +3,3 @@
+ > **Purpose:** This document defines the S-expression format that the Music IR uses. Phase 5 (Fermata Syntax) must compile down to this format.
+->
++> 
+ > **This is the contract:** Any ergonomic Fermata syntax must desugar to valid IR S-expressions as defined here.
+@@ -43,7 +29,7 @@
+ | `bool` | `t` or `nil` |
+-| `i32`, `u32`, `f64` | `123`, `-5`, `3.14` |
++| `i32`, `u32`, `f32` | `123`, `-5`, `3.14` |
+ | `Option<T>` | Omit keyword entirely if `None` |
+ | `Vec<T>` | `(item1 item2 item3)` |
+-| Enum variant | Lowercase kebab-case symbol: `start`, `quarter`, `forward-hook` |
+-| Newtype/type alias | Unwrapped value: `Octave` (u8) → `4` |
++| Enum variant | Lowercase symbol: `start`, `quarter`, `major` |
++| Newtype | Unwrapped value: `Octave(4)` → `4` |
+ 
+@@ -57,5 +43,5 @@
+ (pitch :step C :octave 4)
+-(pitch :step F :alter 1.0 :octave 4)      ; F#4
+-(pitch :step B :alter -1.0 :octave 3)     ; Bb3
+-(pitch :step C :alter 0.5 :octave 4)      ; C quarter-sharp (microtone)
++(pitch :step F :alter 1 :octave 4)      ; F#4
++(pitch :step B :alter -1 :octave 3)     ; Bb3
++(pitch :step C :alter 0.5 :octave 4)    ; C quarter-sharp (microtone)
+ ```
+@@ -65,3 +51,3 @@
+ | `:step` | symbol | ✓ | `A` `B` `C` `D` `E` `F` `G` |
+-| `:alter` | number | | Semitones: `-2.0` to `2.0` (supports decimals) |
++| `:alter` | number | | Semitones: `-2` to `2` (supports decimals) |
+ | `:octave` | integer | ✓ | `0` to `9` (4 = middle C octave) |
+@@ -96,16 +82,14 @@
+ |-----------------|-------------|
+-| `n1024th` | 1024th note |
+-| `n512th` | 512th note |
+-| `n256th` | 256th note |
+-| `n128th` | 128th note |
+-| `n64th` | 64th note |
+-| `n32nd` | 32nd note |
+-| `n16th` | 16th note |
++| `maxima` | Maxima (8 whole notes) |
++| `long` | Long (4 whole notes) |
++| `breve` | Breve (2 whole notes) |
++| `whole` | Whole note |
++| `half` | Half note |
++| `quarter` | Quarter note |
+ | `eighth` | Eighth note |
+-| `quarter` | Quarter note |
+-| `half` | Half note |
+-| `whole` | Whole note |
+-| `breve` | Breve (2 whole notes) |
+-| `long` | Long (4 whole notes) |
+-| `maxima` | Maxima (8 whole notes) |
++| `16th` | Sixteenth note |
++| `32nd` | Thirty-second note |
++| `64th` | Sixty-fourth note |
++| `128th` | 128th note |
++| `256th` | 256th note |
+ 
+@@ -130,6 +114,6 @@
+ (time-modification :actual-notes 5 :normal-notes 4)  ; Quintuplet
+-(time-modification
+-  :actual-notes 3
+-  :normal-notes 2
+-  :normal-type quarter)
++(time-modification 
++  :actual-notes 3 
++  :normal-notes 2 
++  :normal-type eighth)
+ ```
+@@ -181,4 +165,4 @@
+ (grace :slash t)
+-(grace :steal-time-previous 50.0)
+-(grace :steal-time-following 50.0)
++(grace :steal-time-previous 50)
++(grace :steal-time-following 50)
+ ```
+@@ -208,3 +192,3 @@
+   :content (regular
+-    :full-note (full-note :content (pitch :step F :alter 1.0 :octave 4))
++    :full-note (full-note :content (pitch :step F :alter 1 :octave 4))
+     :duration 1
+@@ -218,4 +202,3 @@
+   :beams ((beam :number 1 :value begin))
+-  :notations ((notations :content (
+-    (slur :type start :number 1 :placement above)))))
++  :notations ((notations :slurs ((slur :type start :number 1)))))
+ ```
+@@ -280,3 +263,3 @@
+ (accidental :value double-sharp)
+-(accidental :value flat-flat)
++(accidental :value double-flat)
+ (accidental :value sharp :cautionary t)
+@@ -291,3 +274,3 @@
+ | `double-sharp` | 𝄪 |
+-| `flat-flat` | 𝄫 |
++| `double-flat` | 𝄫 |
+ | `quarter-sharp` | Half-sharp |
+@@ -308,3 +291,3 @@
+ (clef :sign C :line 4)                    ; Tenor
+-(clef :sign G :line 2 :octave-change -1)  ; Treble 8vb
++(clef :sign G :line 2 :clef-octave-change -1)  ; Treble 8vb
+ (clef :sign percussion)
+@@ -320,9 +303,2 @@
+ (key :content (traditional-key :fifths -4))               ; Ab major (mode optional)
+-```
+-
+-**Non-traditional:**
+-```lisp
+-(key :content (non-traditional (
+-  (key-step :step F :alter 1.0)
+-  (key-step :step C :alter 1.0))))
+ ```
+@@ -367,5 +343,5 @@
+ ; Common/cut time
+-(time :content (measured :signatures ((time-signature :beats "4" :beat-type "4")))
++(time :content (measured :signatures ((time-signature :beats "4" :beat-type "4"))) 
+       :symbol common)
+-(time :content (measured :signatures ((time-signature :beats "2" :beat-type "2")))
++(time :content (measured :signatures ((time-signature :beats "2" :beat-type "2"))) 
+       :symbol cut)
+@@ -378,3 +354,3 @@
+ ; Senza misura (no time signature)
+-(time :content senza-misura)
++(time :content (senza-misura))
+ ```
+@@ -427,27 +403,13 @@
+ 
+-### Direction Structure
+-
+-Directions wrap `DirectionType` elements which contain `DirectionTypeContent`:
+-
+-```lisp
+-(direction
+-  :direction-types ((direction-type :content (dynamics ...)))
++### Dynamics
++
++```lisp
++(direction
++  :direction-types ((dynamics :values (ff)))
+   :placement above)
+-```
+-
+-### Dynamics
+-
+-```lisp
+-(direction
+-  :direction-types ((direction-type :content (dynamics :content (ff))))
+-  :placement above)
+-
+-(direction
+-  :direction-types ((direction-type :content (dynamics :content (mp))))
++
++(direction
++  :direction-types ((dynamics :values (mp)))
+   :placement below
+   :staff 1)
+-
+-; Multiple dynamics
+-(direction
+-  :direction-types ((direction-type :content (dynamics :content (sf p)))))
+ ```
+@@ -467,3 +429,3 @@
+ (direction
+-  :direction-types ((direction-type :content (wedge :type crescendo)))
++  :direction-types ((wedge :type crescendo))
+   :placement below)
+@@ -471,6 +433,6 @@
+ (direction
+-  :direction-types ((direction-type :content (wedge :type stop))))
+-
+-(direction
+-  :direction-types ((direction-type :content (wedge :type diminuendo :niente t))))
++  :direction-types ((wedge :type stop)))
++
++(direction
++  :direction-types ((wedge :type diminuendo :niente t)))
+ ```
+@@ -481,24 +443,6 @@
+ (direction
+-  :direction-types ((direction-type :content
+-    (metronome :content (per-minute
+-      :beat-unit quarter
+-      :beat-unit-dots 0
+-      :per-minute (per-minute :value "120"))))))
+-
+-; Dotted quarter = 60
+-(direction
+-  :direction-types ((direction-type :content
+-    (metronome :content (per-minute
+-      :beat-unit quarter
+-      :beat-unit-dots 1
+-      :per-minute (per-minute :value "60"))))))
+-
+-; Beat equation: quarter = dotted eighth
+-(direction
+-  :direction-types ((direction-type :content
+-    (metronome :content (beat-equation
+-      :left-unit quarter
+-      :left-dots 0
+-      :right-unit eighth
+-      :right-dots 1)))))
++  :direction-types ((metronome :beat-unit quarter :per-minute "120")))
++
++(direction
++  :direction-types ((metronome :beat-unit quarter :beat-unit-dots 1 :per-minute "60")))
+ ```
+@@ -509,6 +453,9 @@
+ (direction
+-  :direction-types ((direction-type :content (words :value "dolce"))))
+-
+-(direction
+-  :direction-types ((direction-type :content (words :value "rit."))))
++  :direction-types ((words :value "dolce")))
++
++(direction
++  :direction-types ((words :value "rit.")))
++
++(direction
++  :direction-types ((words :value "Allegro") (metronome :beat-unit quarter :per-minute "120")))
+ ```
+@@ -519,24 +466,3 @@
+ (direction
+-  :direction-types ((direction-type :content
+-    (rehearsal ((formatted-text :value "A"))))))
+-```
+-
+-### Segno and Coda
+-
+-```lisp
+-(direction
+-  :direction-types ((direction-type :content (segno))))
+-
+-(direction
+-  :direction-types ((direction-type :content (coda))))
+-```
+-
+-### Pedal
+-
+-```lisp
+-(direction
+-  :direction-types ((direction-type :content (pedal :type start))))
+-
+-(direction
+-  :direction-types ((direction-type :content (pedal :type stop))))
++  :direction-types ((rehearsals :items ((rehearsal :value "A")))))
+ ```
+@@ -547,11 +473,2 @@
+ 
+-Notations use a `:content` field containing a list of `NotationContent` variants:
+-
+-```lisp
+-(notations :content (
+-  (slur :type start :number 1 :placement above)
+-  (tied :type start)
+-  (articulations :content ((staccato :placement above)))))
+-```
+-
+ ### Slurs
+@@ -559,7 +476,7 @@
+ ```lisp
+-(notations :content (
+-  (slur :type start :number 1 :placement above)))
+-
+-(notations :content (
+-  (slur :type stop :number 1)))
++(notations
++  :slurs ((slur :type start :number 1 :placement above)))
++
++(notations
++  :slurs ((slur :type stop :number 1)))
+ ```
+@@ -569,7 +486,7 @@
+ ```lisp
+-(notations :content (
+-  (tied :type start)))
+-
+-(notations :content (
+-  (tied :type stop)))
++(notations
++  :tieds ((tied :type start)))
++
++(notations
++  :tieds ((tied :type stop)))
+ ```
+@@ -581,7 +498,7 @@
+ ```lisp
+-(notations :content (
+-  (tuplet :type start :number 1 :bracket t :show-number actual)))
+-
+-(notations :content (
+-  (tuplet :type stop :number 1)))
++(notations
++  :tuplets ((tuplet :type start :number 1 :bracket t :show-number actual)))
++
++(notations
++  :tuplets ((tuplet :type stop :number 1)))
+ ```
+@@ -591,7 +508,7 @@
+ ```lisp
+-(notations :content (
+-  (fermata :shape normal)))
+-
+-(notations :content (
+-  (fermata :shape angled :type inverted)))
++(notations
++  :fermatas ((fermata :shape normal)))
++
++(notations
++  :fermatas ((fermata :shape angled :type inverted)))
+ ```
+@@ -600,30 +517,26 @@
+ 
+-Articulations use `:content` with a flat list of articulation elements:
+-
+-```lisp
+-(notations :content (
+-  (articulations :content (
+-    (staccato :placement above)))))
+-
+-(notations :content (
+-  (articulations :content (
+-    (accent)
+-    (tenuto)))))
+-
+-(notations :content (
+-  (articulations :content (
+-    (staccato)
+-    (accent)))))
+-```
+-
+-| Articulation elements |
+-|----------------------|
+-| `(accent)` `(strong-accent)` (marcato) |
+-| `(staccato)` `(staccatissimo)` |
+-| `(tenuto)` |
+-| `(detached-legato)` (portato) |
+-| `(spiccato)` |
+-| `(breath-mark :value comma)` |
+-| `(caesura :value normal)` |
+-| `(stress)` `(unstress)` |
++```lisp
++(notations
++  :articulations (articulations 
++    :staccatos ((staccato :placement above))))
++
++(notations
++  :articulations (articulations 
++    :accents ((accent))
++    :tenutos ((tenuto))))
++
++(notations
++  :articulations (articulations
++    :staccatos ((staccato))
++    :accents ((accent))))
++```
++
++| Articulation types |
++|-------------------|
++| `staccatos` `staccatissimos` |
++| `accents` `strong-accents` (marcato) |
++| `tenutos` |
++| `detached-legatos` (portato) |
++| `spiccatos` |
++| `breath-marks` `caesuras` |
+ 
+@@ -631,66 +544,14 @@
+ 
+-Ornaments use `:content` with `OrnamentWithAccidentals` wrappers:
+-
+-```lisp
+-(notations :content (
+-  (ornaments :content (
+-    (ornament-with-accidentals
+-      :ornament (trill-mark :placement above)
+-      :accidental-marks ())))))
+-
+-(notations :content (
+-  (ornaments :content (
+-    (ornament-with-accidentals
+-      :ornament (mordent :long t)
+-      :accidental-marks ())))))
+-
+-(notations :content (
+-  (ornaments :content (
+-    (ornament-with-accidentals
+-      :ornament (turn :placement above)
+-      :accidental-marks ((accidental-mark :value sharp :placement above)))))))
+-```
+-
+-| Ornament elements |
+-|------------------|
+-| `(trill-mark)` |
+-| `(turn)` `(delayed-turn)` `(inverted-turn)` |
+-| `(mordent)` `(inverted-mordent)` |
+-| `(shake)` |
+-| `(tremolo :value 3 :type single)` |
+-| `(wavy-line :type start)` |
+-
+-### Technical
+-
+-```lisp
+-(notations :content (
+-  (technical :content (
+-    (up-bow)
+-    (down-bow)))))
+-
+-(notations :content (
+-  (technical :content (
+-    (fingering :value "1" :placement above)))))
+-
+-(notations :content (
+-  (technical :content (
+-    (string :value 1)
+-    (fret :value 3)))))
+-```
+-
+-### Glissando and Slide
+-
+-```lisp
+-(notations :content (
+-  (glissando :type start :text "gliss.")))
+-
+-(notations :content (
+-  (slide :type start)))
+-```
+-
+-### Arpeggiate
+-
+-```lisp
+-(notations :content (
+-  (arpeggiate :direction up)))
++```lisp
++(notations
++  :ornaments (ornaments
++    :trill-marks ((trill-mark :placement above))))
++
++(notations
++  :ornaments (ornaments
++    :mordents ((mordent :long t))))
++
++(notations
++  :ornaments (ornaments
++    :turns ((turn :placement above))))
+ ```
+@@ -720,4 +581,2 @@
+ ## Lyrics
+-
+-Lyrics use a `:content` field with `LyricContent` variants:
+ 
+@@ -726,5 +585,4 @@
+   :number "1"
+-  :content (syllable
+-    :syllabic single
+-    :text (text-element-data :value "word")))
++  :syllabic single
++  :text (text :value "word"))
+ 
+@@ -732,5 +590,4 @@
+   :number "1"
+-  :content (syllable
+-    :syllabic begin
+-    :text (text-element-data :value "hel")))
++  :syllabic begin
++  :text (text :value "hel"))
+ 
+@@ -738,5 +595,4 @@
+   :number "1"
+-  :content (syllable
+-    :syllabic end
+-    :text (text-element-data :value "lo")))
++  :syllabic end
++  :text (text :value "lo"))
+ 
+@@ -744,15 +600,5 @@
+   :number "1"
+-  :content (syllable
+-    :syllabic middle
+-    :text (text-element-data :value "lu")
+-    :extend (extend :type start)))
+-
+-; Melisma (extend only)
+-(lyric
+-  :number "1"
+-  :content (extend-only :extend (extend :type continue)))
+-
+-; Special vocalizations
+-(lyric :number "1" :content laughing)
+-(lyric :number "1" :content humming)
++  :syllabic middle
++  :text (text :value "lu")
++  :extend (extend :type start))
+ ```
+@@ -782,5 +628,5 @@
+   :number "2"
+-  :width 150.0
++  :width 150
+   :content (
+-    (direction :direction-types ((direction-type :content (dynamics :content (mf)))))
++    (direction :direction-types ((dynamics :values (mf))))
+     (note ...)
+@@ -880,5 +726,3 @@
+ 
+-When designing Fermata syntax, these are the transformations needed:
+-
+-### Pitches
++When designing Fermata syntax, these are the transformations you need:
+ 
+@@ -887,126 +731,12 @@
+ | `c4` | `(pitch :step C :octave 4)` |
+-| `f#5` | `(pitch :step F :alter 1.0 :octave 5)` |
+-| `bb3` | `(pitch :step B :alter -1.0 :octave 3)` |
+-| `c+4` (quarter sharp) | `(pitch :step C :alter 0.5 :octave 4)` |
+-| `r` (rest) | `(rest)` |
+-
+-### Durations
+-
+-| Fermata (Ergonomic) | IR (Explicit) |
+-|---------------------|---------------|
+-| `:q` or `quarter` | `(note-type :value quarter)` |
+-| `:h` or `half` | `(note-type :value half)` |
+-| `:w` or `whole` | `(note-type :value whole)` |
+-| `:e` or `eighth` | `(note-type :value eighth)` |
+-| `:s` or `sixteenth` | `(note-type :value n16th)` |
+-| `:h.` (dotted half) | `(note-type :value half)` + `((dot))` |
+-| `:q..` (double-dotted) | `(note-type :value quarter)` + `((dot) (dot))` |
+-
+-### Notes
+-
+-| Fermata (Ergonomic) | IR (Explicit) |
+-|---------------------|---------------|
+-| `(note c4 :q)` | `(note :content (regular :full-note (full-note :content (pitch :step C :octave 4)) :duration 1) :type (note-type :value quarter))` |
+-| `(note r :h)` | `(note :content (regular :full-note (full-note :content (rest)) :duration 2) :type (note-type :value half))` |
+-| `(grace-note d5)` | `(note :content (grace-note :grace (grace) :full-note (full-note :content (pitch :step D :octave 5))))` |
+-
+-### Chords
+-
+-| Fermata (Ergonomic) | IR (Explicit) |
+-|---------------------|---------------|
+-| `(chord :q c4 e4 g4)` | Three `(note ...)` elements; 2nd and 3rd have `:chord t` in `full-note` |
+-
+-### Tuplets
+-
+-| Fermata (Ergonomic) | IR (Explicit) |
+-|---------------------|---------------|
+-| `(tuplet 3:2 ...)` | Notes with `(time-modification :actual-notes 3 :normal-notes 2)` and `(notations :content ((tuplet :type start/stop ...)))` |
+-
+-### Dynamics
+-
+-| Fermata (Ergonomic) | IR (Explicit) |
+-|---------------------|---------------|
+-| `(ff)` or `(dynamic ff)` | `(direction :direction-types ((direction-type :content (dynamics :content (ff)))))` |
+-| `(cresc)` | `(direction :direction-types ((direction-type :content (wedge :type crescendo))))` |
+-| `(decresc)` or `(dim)` | `(direction :direction-types ((direction-type :content (wedge :type diminuendo))))` |
+-
+-### Tempo
+-
+-| Fermata (Ergonomic) | IR (Explicit) |
+-|---------------------|---------------|
+-| `(tempo :q 120)` | `(direction :direction-types ((direction-type :content (metronome :content (per-minute :beat-unit quarter :beat-unit-dots 0 :per-minute (per-minute :value "120"))))))` |
+-| `(tempo "Allegro" :q 120)` | `(direction :direction-types ((direction-type :content (words :value "Allegro")) (direction-type :content (metronome ...))))` |
+-
+-### Key Signatures
+-
+-| Fermata (Ergonomic) | IR (Explicit) |
+-|---------------------|---------------|
++| `f#5` | `(pitch :step F :alter 1 :octave 5)` |
++| `bb3` | `(pitch :step B :alter -1 :octave 3)` |
++| `:q` or `:quarter` | `(note-type :value quarter)` |
++| `:h.` (dotted half) | `(note-type :value half)` + `(dot)` |
++| `(note c4 :q)` | Full `(note :content (regular ...) :type ...)` |
++| `(chord :q c4 e4 g4)` | Three notes, 2nd/3rd with `:chord t` |
++| `(tuplet 3:2 ...)` | Notes with `(time-modification ...)` + `(tuplet ...)` |
++| `(dynamic :ff)` | `(direction :direction-types ((dynamics :values (ff))))` |
+ | `(key c :major)` | `(key :content (traditional-key :fifths 0 :mode major))` |
+-| `(key g :major)` | `(key :content (traditional-key :fifths 1 :mode major))` |
+-| `(key f :major)` | `(key :content (traditional-key :fifths -1 :mode major))` |
+-| `(key a :minor)` | `(key :content (traditional-key :fifths 0 :mode minor))` |
+-| `(key d :dorian)` | `(key :content (traditional-key :fifths 0 :mode dorian))` |
+-
+-### Time Signatures
+-
+-| Fermata (Ergonomic) | IR (Explicit) |
+-|---------------------|---------------|
+-| `(time 4 4)` | `(time :content (measured :signatures ((time-signature :beats "4" :beat-type "4"))))` |
+-| `(time 3 4)` | `(time :content (measured :signatures ((time-signature :beats "3" :beat-type "4"))))` |
+-| `(time 6 8)` | `(time :content (measured :signatures ((time-signature :beats "6" :beat-type "8"))))` |
+-| `(time :common)` | `(time :content (measured :signatures ((time-signature :beats "4" :beat-type "4"))) :symbol common)` |
+-| `(time :cut)` | `(time :content (measured :signatures ((time-signature :beats "2" :beat-type "2"))) :symbol cut)` |
+-
+-### Clefs
+-
+-| Fermata (Ergonomic) | IR (Explicit) |
+-|---------------------|---------------|
+-| `(clef :treble)` | `(clef :sign G :line 2)` |
+-| `(clef :bass)` | `(clef :sign F :line 4)` |
+-| `(clef :alto)` | `(clef :sign C :line 3)` |
+-| `(clef :tenor)` | `(clef :sign C :line 4)` |
+-| `(clef :treble-8vb)` | `(clef :sign G :line 2 :octave-change -1)` |
+-
+-### Articulations
+-
+-| Fermata (Ergonomic) | IR (Explicit) |
+-|---------------------|---------------|
+-| `(staccato)` | `(notations :content ((articulations :content ((staccato)))))` |
+-| `(accent)` | `(notations :content ((articulations :content ((accent)))))` |
+-| `(tenuto)` | `(notations :content ((articulations :content ((tenuto)))))` |
+-| `(marcato)` | `(notations :content ((articulations :content ((strong-accent)))))` |
+-
+-### Slurs and Ties
+-
+-| Fermata (Ergonomic) | IR (Explicit) |
+-|---------------------|---------------|
+-| `(slur :start)` | `(notations :content ((slur :type start :number 1)))` |
+-| `(slur :stop)` | `(notations :content ((slur :type stop :number 1)))` |
+-| `(tie :start)` | `(tie :type start)` in note content + `(notations :content ((tied :type start)))` |
+-
+-### Ornaments
+-
+-| Fermata (Ergonomic) | IR (Explicit) |
+-|---------------------|---------------|
+-| `(trill)` | `(notations :content ((ornaments :content ((ornament-with-accidentals :ornament (trill-mark) :accidental-marks ())))))` |
+-| `(mordent)` | `(notations :content ((ornaments :content ((ornament-with-accidentals :ornament (mordent) :accidental-marks ())))))` |
+-| `(turn)` | `(notations :content ((ornaments :content ((ornament-with-accidentals :ornament (turn) :accidental-marks ())))))` |
+-| `(fermata)` | `(notations :content ((fermata :shape normal)))` |
+-
+-### Lyrics
+-
+-| Fermata (Ergonomic) | IR (Explicit) |
+-|---------------------|---------------|
+-| `(lyric "word")` | `(lyric :number "1" :content (syllable :syllabic single :text (text-element-data :value "word")))` |
+-| `(lyric "hel" :begin)` | `(lyric :number "1" :content (syllable :syllabic begin :text (text-element-data :value "hel")))` |
+-| `(lyric "lo" :end)` | `(lyric :number "1" :content (syllable :syllabic end :text (text-element-data :value "lo")))` |
+-
+-### Repeats and Endings
+-
+-| Fermata (Ergonomic) | IR (Explicit) |
+-|---------------------|---------------|
+-| `(repeat :forward)` | `(barline :bar-style heavy-light :repeat (repeat :direction forward))` |
+-| `(repeat :backward)` | `(barline :bar-style light-heavy :repeat (repeat :direction backward))` |
+-| `(ending 1 :start)` | `(barline :ending (ending :number "1" :type start))` |
+-| `(fine)` | `(barline :location right :bar-style light-heavy)` |
++| `(time 4 4)` | `(time :content (measured :signatures ...))` |
+ 

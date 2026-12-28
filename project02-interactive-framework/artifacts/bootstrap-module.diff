@@ -1,0 +1,7 @@
+--- crates/design/dev/0027-phase-6-interactive-framework-bootstrap-doc.md
++++ workbench/old/0030-fermata-phase6-bootstrap.md
+@@ -100,3 +100,3 @@
+         │   └── traits.rs
+-        └── lang/                # Phase 5: user-facing syntax
++        └── fermata/             # Phase 5: user-facing syntax
+             ├── mod.rs
