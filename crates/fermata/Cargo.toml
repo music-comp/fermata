@@ -6,7 +6,7 @@ license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 description = "An S-expression DSL for working with MusicXML"
-homepage = "https://github.com/oxur/fermata"
+homepage = "https://github.com/music-comp/fermata"
 documentation = "https://docs.rs/fermata"
 readme = "../../README.md"
 keywords = ["music", "notation", "musicxml", "lisp", "dsl"]
@@ -33,8 +33,8 @@ twyg = "0.6"
 confyg = "0.3"
 
 # Rendering dependencies (optional, enabled with 'render' feature)
-verovioxide = { version = "0.3", path = "../../../verovioxide/crates/verovioxide", optional = true }
-image = { version = "0.25", optional = true }
+verovioxide = { version = "0.3", optional = true }
+image = { version = "0.25", default-features = false, features = ["png"], optional = true }
 base64 = { version = "0.22", optional = true }
 crossterm = { version = "0.29", optional = true }
 

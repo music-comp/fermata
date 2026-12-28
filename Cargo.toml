@@ -9,5 +9,5 @@ members = [
 version = "0.2.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/oxur/fermata"
+repository = "https://github.com/music-comp/fermata"
 rust-version = "1.85"

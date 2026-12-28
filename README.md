@@ -59,7 +59,7 @@ Fermata is a Lisp-like domain-specific language for describing musical notation.
 | **Macros** | Define reusable patterns like `(cadence :authentic :key c-major)` |
 | **Transformations** | `(transpose +2 ...)`, `(invert ...)`, `(retrograde ...)` |
 | **Theory-aware** | Built-in knowledge of scales, chords, intervals, voice leading |
-| **SVG** | Direct rendering via [verovioxide](https://github.com/oxur/verovioxide) |
+| **SVG** | Direct rendering via [verovioxide](https://github.com/music-comp/verovioxide) |
 
 ## Installation
 
@@ -71,7 +71,7 @@ Or add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-fermata = "0.1"
+fermata = "0.2"
 ```
 
 ## Usage
@@ -219,7 +219,7 @@ fermata show keys          # Key signatures and modes
 
 ## Related Projects
 
-- [verovioxide](https://github.com/oxur/verovioxide) — Rust bindings for Verovio music engraving
+- [verovioxide](https://github.com/music-comp/verovioxide) — Rust bindings for Verovio music engraving
 - [Verovio](https://www.verovio.org/) — Fast, lightweight music notation engraving library
 - [LilyPond](https://lilypond.org/) — Music engraving program for publication-quality scores
 
@@ -240,11 +240,11 @@ at your option.
 
 [logo]: assets/images/logo/v1-x250.png
 [logo-large]: assets/images/logo/v1.png
-[build]: https://github.com/oxur/fermata/actions/workflows/cicd.yml
-[build-badge]: https://github.com/oxur/fermata/actions/workflows/cicd.yml/badge.svg
+[build]: https://github.com/music-comp/fermata/actions/workflows/cicd.yml
+[build-badge]: https://github.com/music-comp/fermata/actions/workflows/cicd.yml/badge.svg
 [crate]: https://crates.io/crates/fermata
 [crate-badge]: https://img.shields.io/crates/v/fermata.svg
 [docs]: https://docs.rs/fermata/
 [docs-badge]: https://img.shields.io/badge/rust-documentation-blue.svg
-[tag-badge]: https://img.shields.io/github/tag/oxur/fermata.svg
-[tag]: https://github.com/oxur/fermata/tags
+[tag-badge]: https://img.shields.io/github/tag/music-comp/fermata.svg
+[tag]: https://github.com/music-comp/fermata/tags
