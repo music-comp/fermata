@@ -1124,6 +1124,13 @@ fn parse_note(
             Event::Empty(e) => {
                 let name = element_name(&e);
                 match name.as_str() {
+                    "time-modification" | "duration" | "pitch" => {
+                        return Err(ParseError::missing_element(
+                            &name,
+                            "note content",
+                            reader.position(),
+                        ));
+                    }
                     "grace" => {
                         grace = Some(parse_grace_from_empty(&e, reader)?);
                     }
@@ -1797,6 +1804,13 @@ fn parse_attributes(reader: &mut XmlReader<'_>) -> Result<Attributes, ParseError
             Event::Empty(e) => {
                 let name = element_name(&e);
                 match name.as_str() {
+                    "divisions" => {
+                        return Err(ParseError::invalid_value(
+                            "divisions",
+                            "empty",
+                            reader.position(),
+                        ));
+                    }
                     "footnote" | "level" => {
                         read_editorial(reader, &e, &name, true, &mut attrs.editorial)?
                     }

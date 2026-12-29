@@ -257,6 +257,10 @@ fn test_parse_emit_editorial_preserves_text_and_attributes() {
 fn test_parse_score_rejects_missing_and_zero_ratios() {
     for body in [
         "<attributes><divisions>0</divisions></attributes>",
+        "<attributes><divisions/></attributes>",
+        "<note><rest/><duration>1</duration><time-modification/></note>",
+        "<note><rest/><duration>1</duration><pitch/></note>",
+        "<note><grace/><rest/><duration/></note>",
         "<attributes><divisions>-1</divisions></attributes>",
         "<note><rest/><duration>1</duration><time-modification><actual-notes>0</actual-notes><normal-notes>2</normal-notes></time-modification></note>",
         "<note><rest/><duration>1</duration><time-modification><actual-notes>3</actual-notes><normal-notes>0</normal-notes></time-modification></note>",
