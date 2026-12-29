@@ -25,11 +25,11 @@
 use nom::{
     IResult, Parser,
     branch::alt,
-    bytes::complete::{escaped, tag, take_while, take_while1},
+    bytes::complete::{escaped, tag, take_while1},
     character::complete::{char, multispace0, none_of, one_of},
-    combinator::{map, opt, recognize, value},
+    combinator::{map, value},
     multi::many0,
-    sequence::{delimited, pair, preceded},
+    sequence::{delimited, preceded},
 };
 
 use super::ast::Sexpr;
@@ -69,11 +69,54 @@ pub fn parse(input: &str) -> ParseResult<Sexpr> {
 
     if !remaining.is_empty() {
         return Err(ParseError::TrailingContent(
-            remaining[..remaining.len().min(20)].to_string(),
+            remaining.chars().take(20).collect(),
         ));
     }
 
     Ok(sexpr)
+}
+
+/// An S-expression and its source byte range. List children retain their own ranges.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SpannedSexpr {
+    /// Parsed value.
+    pub value: Sexpr,
+    /// Half-open byte range in the original input, excluding leading whitespace.
+    pub span: std::ops::Range<usize>,
+    /// Children of a list, in source order. Atoms have no children.
+    pub children: Vec<SpannedSexpr>,
+}
+
+/// Parse one expression while retaining byte ranges for diagnostics.
+///
+/// # Errors
+/// Returns an error for malformed syntax or trailing content.
+pub fn parse_spanned(input: &str) -> ParseResult<SpannedSexpr> {
+    fn node<'a>(source: &'a str, input: &'a str) -> ParseResult<(&'a str, SpannedSexpr)> {
+        let (input, _) = skip_ws_and_comments(input).map_err(|_| ParseError::UnexpectedEof)?;
+        let start = source.len() - input.len();
+        let (rest, value, children) = if let Some(mut rest) = input.strip_prefix('(') {
+            let mut children = Vec::new();
+            loop {
+                let (trimmed, _) = skip_ws_and_comments(rest).map_err(|_| ParseError::UnexpectedEof)?;
+                if let Some(after) = trimmed.strip_prefix(')') {
+                    break (after, Sexpr::List(children.iter().map(|child: &SpannedSexpr| child.value.clone()).collect()), children);
+                }
+                if trimmed.is_empty() { return Err(ParseError::UnexpectedEof); }
+                let (after, child) = node(source, trimmed)?;
+                children.push(child);
+                rest = after;
+            }
+        } else {
+            let (rest, value) = sexpr(input).map_err(|err| ParseError::Nom(format!("{err:?}")))?;
+            (rest, value, Vec::new())
+        };
+        Ok((rest, SpannedSexpr { value, span: start..source.len() - rest.len(), children }))
+    }
+    let (rest, result) = node(input, input)?;
+    let (rest, _) = skip_ws_and_comments(rest).map_err(|_| ParseError::UnexpectedEof)?;
+    if !rest.is_empty() { return Err(ParseError::TrailingContent(rest.chars().take(20).collect())); }
+    Ok(result)
 }
 
 /// Parse multiple S-expressions from a string.
@@ -109,7 +152,7 @@ pub fn parse_all(input: &str) -> ParseResult<Vec<Sexpr>> {
 
     if !remaining.is_empty() {
         return Err(ParseError::TrailingContent(
-            remaining[..remaining.len().min(20)].to_string(),
+            remaining.chars().take(20).collect(),
         ));
     }
 
@@ -195,11 +238,11 @@ fn is_keyword_char(c: char) -> bool {
 
 /// Parse a boolean value.
 fn boolean(input: &str) -> IResult<&str, Sexpr> {
-    alt((
-        value(Sexpr::Bool(true), tag("#t")),
-        value(Sexpr::Bool(false), tag("#f")),
-    ))
-    .parse(input)
+    let (rest, value) = alt((value(true, tag("#t")), value(false, tag("#f")))).parse(input)?;
+    if rest.chars().next().is_some_and(is_symbol_char) {
+        return Err(nom::Err::Error(nom::error::Error::new(input, nom::error::ErrorKind::Tag)));
+    }
+    Ok((rest, Sexpr::Bool(value)))
 }
 
 /// Parse nil.
@@ -216,37 +259,15 @@ fn nil(input: &str) -> IResult<&str, Sexpr> {
 
 /// Parse a number (integer or float).
 fn number(input: &str) -> IResult<&str, Sexpr> {
-    let (rest, num_str) = recognize(pair(
-        opt(char('-')),
-        pair(
-            take_while1(|c: char| c.is_ascii_digit()),
-            opt(pair(char('.'), take_while(|c: char| c.is_ascii_digit()))),
-        ),
-    ))
-    .parse(input)?;
-
-    // Don't consume if followed by symbol chars (like "123abc")
-    if rest
-        .chars()
-        .next()
-        .is_some_and(|c| is_symbol_char(c) && !c.is_ascii_digit() && c != '.')
-    {
-        return Err(nom::Err::Error(nom::error::Error::new(
-            input,
-            nom::error::ErrorKind::Digit,
-        )));
-    }
-
-    if num_str.contains('.') {
-        let f: f64 = num_str.parse().map_err(|_| {
-            nom::Err::Error(nom::error::Error::new(input, nom::error::ErrorKind::Float))
-        })?;
-        Ok((rest, Sexpr::Float(f)))
+    let (rest, token) = take_while1(is_symbol_char).parse(input)?;
+    let error = || nom::Err::Error(nom::error::Error::new(input, nom::error::ErrorKind::Digit));
+    if token.contains(['.', 'e', 'E']) {
+        let value = token.parse::<f64>().map_err(|_| error())?;
+        if !value.is_finite() { return Err(error()); }
+        Ok((rest, Sexpr::Float(value)))
     } else {
-        let i: i64 = num_str.parse().map_err(|_| {
-            nom::Err::Error(nom::error::Error::new(input, nom::error::ErrorKind::Digit))
-        })?;
-        Ok((rest, Sexpr::Integer(i)))
+        let value = token.parse::<i64>().map_err(|_| error())?;
+        Ok((rest, Sexpr::Integer(value)))
     }
 }
 
