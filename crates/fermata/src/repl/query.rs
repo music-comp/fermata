@@ -50,6 +50,11 @@ impl HistoryQuery {
         self
     }
 
+    pub(super) fn all_kinds(mut self) -> Self {
+        self.kinds.clear();
+        self
+    }
+
     /// Filter to only Eval entries.
     pub fn code_only(mut self) -> Self {
         self.kinds = vec![EntryKindFilter::Eval];
@@ -238,7 +243,10 @@ pub fn parse_duration(input: &str) -> Result<Duration, ParseDurationError> {
         other => return Err(ParseDurationError::UnknownSuffix(other.to_string())),
     };
 
-    Ok(Duration::from_secs(number * multiplier))
+    number
+        .checked_mul(multiplier)
+        .map(Duration::from_secs)
+        .ok_or_else(|| ParseDurationError::InvalidNumber(num_str.to_owned()))
 }
 
 // ---------------------------------------------------------------------------
@@ -254,18 +262,21 @@ pub fn parse_duration(input: &str) -> Result<Duration, ParseDurationError> {
 /// - `":15"` -> `(None, Some(15))`
 /// - `"42"` -> `(Some(42), Some(42))` (single entry)
 pub fn parse_range(input: &str) -> (Option<u64>, Option<u64>) {
-    let trimmed = input.trim();
+    try_parse_range(input).unwrap_or_default()
+}
 
-    if let Some((left, right)) = trimmed.split_once(':') {
-        let from = left.trim().parse::<u64>().ok();
-        let to = right.trim().parse::<u64>().ok();
-        (from, to)
+pub(super) fn try_parse_range(
+    input: &str,
+) -> Result<(Option<u64>, Option<u64>), std::num::ParseIntError> {
+    let bound = |s: &str| {
+        let s = s.trim();
+        (!s.is_empty()).then(|| s.parse::<u64>()).transpose()
+    };
+    if let Some((left, right)) = input.split_once(':') {
+        Ok((bound(left)?, bound(right)?))
     } else {
-        // Single number = exact index
-        match trimmed.parse::<u64>() {
-            Ok(n) => (Some(n), Some(n)),
-            Err(_) => (None, None),
-        }
+        let n = bound(input)?;
+        Ok((n, n))
     }
 }
 
@@ -948,5 +959,20 @@ mod tests {
         // system_only overwrites code_only
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].index(), 7);
+    }
+
+    #[test]
+    fn test_parse_duration_multiplication_boundary_returns_error() {
+        for (unit, scale) in [("m", 60), ("h", 3600), ("d", 86400)] {
+            let last = u64::MAX / scale;
+            assert_eq!(
+                parse_duration(&format!("{last}{unit}")).unwrap().as_secs(),
+                last * scale
+            );
+            assert!(matches!(
+                parse_duration(&format!("{}{unit}", last + 1)),
+                Err(ParseDurationError::InvalidNumber(_))
+            ));
+        }
     }
 }

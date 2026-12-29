@@ -83,19 +83,17 @@ fn classify_chat(input: &str) -> InputKind {
 pub fn needs_continuation(input: &str) -> bool {
     let mut depth: i32 = 0;
     let mut in_string = false;
-    let mut prev_backslash = false;
-
-    for ch in input.chars() {
-        if in_string {
-            if ch == '"' && !prev_backslash {
-                in_string = false;
-            }
-            prev_backslash = ch == '\\';
-            continue;
-        }
-
+    let mut chars = input.chars();
+    while let Some(ch) = chars.next() {
         match ch {
-            '"' => in_string = true,
+            '\\' if in_string => {
+                chars.next();
+            }
+            '"' => in_string = !in_string,
+            _ if in_string => {}
+            ';' => {
+                chars.by_ref().find(|&c| c == '\n');
+            }
             '(' => depth += 1,
             ')' => depth -= 1,
             _ => {}
@@ -296,5 +294,19 @@ mod tests {
         let input = InputKind::Command("test".to_string());
         let cloned = input.clone();
         assert_eq!(input, cloned);
+    }
+
+    #[test]
+    fn test_needs_continuation_comment_and_string_boundaries_match_reader() {
+        for complete in [
+            r#"(score :title "x\\")"#,
+            "(score) ; (",
+            "(score ; (\n)",
+            r#"(score :title ";(\"")"#,
+        ] {
+            assert!(crate::sexpr::parse(complete).is_ok(), "{complete}");
+            assert!(!needs_continuation(complete), "{complete}");
+        }
+        assert!(needs_continuation("(score ; )"));
     }
 }

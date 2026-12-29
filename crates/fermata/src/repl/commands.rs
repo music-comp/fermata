@@ -3,9 +3,9 @@
 use owo_colors::OwoColorize;
 
 use super::display::format_history_listing;
-use super::error::ReplResult;
+use super::error::{ReplError, ReplResult};
 use super::manager::SessionManager;
-use super::query::{HistoryQuery, parse_duration, parse_range};
+use super::query::{HistoryQuery, parse_duration, try_parse_range};
 use super::session::DisplayMode;
 
 /// Result of executing a command.
@@ -47,20 +47,20 @@ pub fn dispatch(
         "set" => {
             let session = sessions
                 .active_mut()
-                .expect("default session is always created on startup");
+                .ok_or_else(|| ReplError::message("No active session."))?;
             cmd_set(args, session)
         }
         "settings" => {
             let session = sessions
                 .active()
-                .expect("default session is always created on startup");
+                .ok_or_else(|| ReplError::message("No active session."))?;
             Ok(cmd_settings(session))
         }
         "session" | "s" => cmd_session(args, sessions, use_colors),
         "history" | "hist" => {
             let session = sessions
                 .active()
-                .expect("default session is always created on startup");
+                .ok_or_else(|| ReplError::message("No active session."))?;
             Ok(handle_history(args, session.history(), use_colors))
         }
         "" => Ok(CommandResult::Continue),
@@ -360,11 +360,7 @@ fn parse_history_args(args: &str) -> Result<HistoryQuery, String> {
             "--system" => {
                 query = query.system_only();
             }
-            "--all" => {
-                // No kind filter (default behavior, but explicit)
-                // Reset kinds by creating a fresh query with same other fields
-                // Since we use consuming builder, just don't add any kind filter
-            }
+            "--all" => query = query.all_kinds(),
             "--grep" => {
                 i += 1;
                 if i >= tokens.len() {
@@ -398,7 +394,8 @@ fn parse_history_args(args: &str) -> Result<HistoryQuery, String> {
             other => {
                 // Check if it looks like a range or single index
                 if other.contains(':') || other.chars().all(|c| c.is_ascii_digit()) {
-                    let (from, to) = parse_range(other);
+                    let (from, to) = try_parse_range(other)
+                        .map_err(|_| format!("Invalid history range: {other}"))?;
                     query = query.range(from, to);
                     has_range = true;
                 } else if other.starts_with("--") {
@@ -1802,6 +1799,54 @@ mod tests {
                 assert!(s.contains("Invalid dark mode"));
             }
             _ => panic!("Expected Output"),
+        }
+    }
+
+    #[test]
+    fn test_dispatch_empty_session_returns_error() {
+        let mut manager = SessionManager::new();
+        for command in ["set display silent", "settings", "history"] {
+            assert!(dispatch(command, &mut manager, false).is_err());
+        }
+    }
+
+    #[test]
+    fn test_parse_history_args_bad_bounds_and_all_override() {
+        use crate::repl::history::{EntryKind, HistoryEntry};
+        for bad in [
+            "bad:bad",
+            "1:a",
+            "4:5:6",
+            "18446744073709551616",
+            "2:18446744073709551616",
+        ] {
+            assert!(parse_history_args(bad).is_err(), "{bad}");
+        }
+        let entries: Vec<_> = (1..=25)
+            .map(|i| {
+                HistoryEntry::new(
+                    i,
+                    EntryKind::Command {
+                        raw: "help".into(),
+                        output: None,
+                    },
+                )
+            })
+            .collect();
+        for (args, count) in [
+            ("--code --all", 20),
+            ("--all --code", 0),
+            ("2:", 24),
+            (":4", 4),
+            ("3:5", 3),
+            ("4", 1),
+            (":", 25),
+        ] {
+            assert_eq!(
+                parse_history_args(args).unwrap().execute(&entries).len(),
+                count,
+                "{args}"
+            );
         }
     }
 }

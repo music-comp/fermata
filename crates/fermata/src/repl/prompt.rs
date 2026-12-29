@@ -25,7 +25,7 @@ pub struct FermataPrompt {
     counter: AtomicUsize,
     /// Whether to use colors.
     use_colors: bool,
-    /// The active session name, shared with the Repl via Arc<Mutex>.
+    /// The active session name, shared with the Repl via `Arc<Mutex<String>>`.
     session_name: Arc<Mutex<String>>,
 }
 

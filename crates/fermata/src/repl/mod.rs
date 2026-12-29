@@ -216,19 +216,26 @@ impl Repl {
 
     /// Evaluate a Fermata expression and display the result.
     fn eval_expression(&mut self, source: &str) {
+        // A public caller may have replaced the manager after startup.
+        let Some(session) = self.sessions.active_mut() else {
+            println!(
+                "{}",
+                display::format_warning("No active session.", self.use_colors)
+            );
+            return;
+        };
+
         // Step 1: Parse the source to get the Sexpr
         let sexpr = match parse_sexpr(source) {
             Ok(s) => s,
             Err(e) => {
                 // Record the parse error in history
                 let error_str = format_compile_error(&e.into(), self.use_colors);
-                if let Some(session) = self.sessions.active_mut() {
-                    session.push_history(history::EntryKind::Eval {
-                        input: source.to_string(),
-                        result: None,
-                        error: Some(error_str.clone()),
-                    });
-                }
+                session.push_history(history::EntryKind::Eval {
+                    input: source.to_string(),
+                    result: None,
+                    error: Some(error_str.clone()),
+                });
                 println!("{}", error_str);
                 return;
             }
@@ -245,19 +252,16 @@ impl Repl {
         // Step 3: Compile the expression
         match compile(source) {
             Ok(score) => {
-                let session = self
-                    .sessions
-                    .active_mut()
-                    .expect("default session is always created on startup");
-
                 // Store in Lisp-style history (existing)
                 session.push_expression(sexpr);
                 session.push_result(score.clone());
+                *session.score_mut() = score;
 
                 // Format the display string
                 let mode = session.display_mode();
                 let options = session.render_options();
-                let display_str = format_result_for_mode(&score, mode, self.use_colors, &options);
+                let display_str =
+                    format_result_for_mode(session.score(), mode, self.use_colors, &options);
 
                 // Record in indexed history (new)
                 session.push_history(history::EntryKind::Eval {
@@ -274,11 +278,6 @@ impl Repl {
             Err(e) => {
                 let error_str = format_compile_error(&e, self.use_colors);
 
-                let session = self
-                    .sessions
-                    .active_mut()
-                    .expect("default session is always created on startup");
-
                 // Record the error in indexed history (new)
                 session.push_history(history::EntryKind::Eval {
                     input: source.to_string(),
@@ -293,10 +292,9 @@ impl Repl {
 
     /// Display a history value (*, **, ***, +, ++, +++)
     fn display_history_value(&self, symbol: &str) {
-        let session = self
-            .sessions
-            .active()
-            .expect("default session is always created on startup");
+        let Some(session) = self.sessions.active() else {
+            return;
+        };
 
         match session.get_history_value(symbol) {
             Some(HistoryValue::Result(score)) => {
@@ -330,7 +328,13 @@ impl Repl {
     ///
     /// Returns `true` if the REPL should exit.
     fn handle_command(&mut self, cmd: &str, use_colors: bool) -> ReplResult<bool> {
-        let result = commands::dispatch(cmd, &mut self.sessions, use_colors)?;
+        let result = match commands::dispatch(cmd, &mut self.sessions, use_colors) {
+            Ok(result) => result,
+            Err(ReplError::Message(message)) => {
+                CommandResult::Output(display::format_warning(&message, use_colors))
+            }
+            Err(error) => return Err(error),
+        };
 
         let (output_text, should_exit) = match &result {
             CommandResult::Continue => (None, false),
@@ -479,5 +483,84 @@ mod tests {
     fn test_parse_duration_error_reexport() {
         // Verify ParseDurationError is accessible
         let _err = ParseDurationError::Empty;
+    }
+
+    fn test_repl() -> Repl {
+        Repl {
+            editor: Reedline::create(),
+            use_colors: false,
+            sessions: SessionManager::with_default_session(),
+            config: ReplConfig::default(),
+            prompt_session_name: Arc::new(Mutex::new(String::new())),
+        }
+    }
+
+    #[test]
+    fn test_handle_input_eval_replaces_score_only_on_success() {
+        let mut repl = test_repl();
+        let simple = "(score (part :piano (measure (note c4 :q))))";
+        assert!(!repl.handle_input(simple).unwrap());
+        assert_eq!(repl.sessions().active().unwrap().summary().part_count, 1);
+        for bad in ["(", "(score (part :piano (measure (note z4 :q))))"] {
+            assert!(!repl.handle_input(bad).unwrap());
+            assert_eq!(repl.sessions().active().unwrap().summary().part_count, 1);
+        }
+        let session = repl.sessions().active().unwrap();
+        assert_eq!(session.history().len(), 3);
+        assert!(session.history()[1..].iter().all(|entry| matches!(
+            entry.kind(),
+            EntryKind::Eval {
+                error: Some(_),
+                result: None,
+                ..
+            }
+        )));
+        assert!(
+            !repl
+                .handle_input("(score (part :piano) (part :cello))")
+                .unwrap()
+        );
+        let session = repl.sessions().active().unwrap();
+        assert_eq!(session.summary().part_count, 2);
+        assert_eq!(session.get_result("*").unwrap().parts.len(), 2);
+        assert_eq!(session.get_result("**").unwrap().parts.len(), 1);
+        for symbol in ["*", "**", "***", "+", "++"] {
+            assert!(!repl.handle_input(symbol).unwrap());
+        }
+    }
+
+    #[test]
+    fn test_handle_input_unknown_session_keeps_loop_and_score() {
+        let mut repl = test_repl();
+        repl.handle_input("(score (part :piano (measure (rest :q))))")
+            .unwrap();
+        assert!(!repl.handle_input(":session switch missing").unwrap());
+        assert_eq!(repl.sessions().active().unwrap().summary().part_count, 1);
+        repl.handle_input(":session new Winds").unwrap();
+        assert_eq!(repl.sessions().active().unwrap().summary().part_count, 0);
+        repl.handle_input(":session switch session-1").unwrap();
+        assert_eq!(repl.sessions().active().unwrap().summary().part_count, 1);
+        for command in [
+            ":set display silent",
+            ":settings",
+            ":history",
+            ":banner",
+            "/me waits",
+            "",
+        ] {
+            assert!(!repl.handle_input(command).unwrap());
+        }
+        assert!(repl.handle_input(":quit").unwrap());
+    }
+
+    #[test]
+    fn test_handle_input_empty_manager_remains_recoverable() {
+        let mut repl = test_repl();
+        *repl.sessions_mut() = SessionManager::new();
+        for input in [":history", "*", "(score)", "(bad)"] {
+            assert!(!repl.handle_input(input).unwrap());
+        }
+        repl.handle_input(":session new Strings").unwrap();
+        assert_eq!(repl.sessions().active().unwrap().name(), "Strings");
     }
 }

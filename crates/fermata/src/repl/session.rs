@@ -29,7 +29,7 @@ use super::history::{EntryKind, HistoryEntry};
 /// (e.g., `"session-1"`).
 ///
 /// The inner string is immutable after construction and is accessed
-/// via [`Display`] or [`AsRef<str>`].
+/// via [`std::fmt::Display`] or [`AsRef<str>`].
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SessionId(String);
 
@@ -283,8 +283,6 @@ pub struct Session {
     display_mode: DisplayMode,
     /// Render options for PNG output.
     render_options: RenderOptions,
-    /// Dark mode override: None = auto-detect, Some(true/false) = manual.
-    dark_mode: Option<bool>,
     /// Last 3 evaluated results: [0]=*, [1]=**, [2]=***.
     results: [Option<ScorePartwise>; 3],
     /// Last 3 input expressions: [0]=+, [1]=++, [2]=+++.
@@ -324,7 +322,6 @@ impl Session {
             next_index: 1,
             display_mode: DisplayMode::default(),
             render_options: RenderOptions::default(),
-            dark_mode: None,
             results: [None, None, None],
             expressions: [None, None, None],
             warned_terminal_support: false,
@@ -443,9 +440,7 @@ impl Session {
 
     /// Get the current render options (with dark_mode synced from session).
     pub fn render_options(&self) -> RenderOptions {
-        let mut opts = self.render_options.clone();
-        opts.dark_mode = self.dark_mode;
-        opts
+        self.render_options.clone()
     }
 
     /// Get mutable render options.
@@ -457,12 +452,12 @@ impl Session {
 
     /// Get the dark mode setting (None = auto, Some(true/false) = override).
     pub fn dark_mode(&self) -> Option<bool> {
-        self.dark_mode
+        self.render_options.dark_mode
     }
 
     /// Set dark mode: None = auto-detect, Some(true) = on, Some(false) = off.
     pub fn set_dark_mode(&mut self, mode: Option<bool>) {
-        self.dark_mode = mode;
+        self.render_options.dark_mode = mode;
     }
 
     // --- Terminal warning (preserved from ReplSession) ---
@@ -1359,6 +1354,16 @@ mod tests {
             non_controlling: None,
             width: None,
             content: vec![],
+        }
+    }
+
+    #[test]
+    fn test_render_options_mut_override_is_shared_with_session() {
+        let mut s = Session::new(SessionId::new("counterpoint"), "Counterpoint");
+        for mode in [Some(true), Some(false), None] {
+            s.render_options_mut().dark_mode = mode;
+            assert_eq!(s.dark_mode(), mode);
+            assert_eq!(s.render_options().dark_mode, mode);
         }
     }
 }

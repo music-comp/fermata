@@ -49,7 +49,8 @@ mod tests {
 
     #[test]
     fn test_validator_default() {
-        let _validator = FermataValidator::default();
+        let validator: FermataValidator = Default::default();
+        assert!(is_incomplete(validator.validate("(score")));
     }
 
     #[test]

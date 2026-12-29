@@ -271,13 +271,7 @@ fn cmd_compile(
     };
 
     // Write output
-    match write_output(output, &output_content) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
-            print_error("Error writing output", &e.to_string(), use_colors);
-            ExitCode::FAILURE
-        }
-    }
+    output_status(write_output(output, &output_content), use_colors)
 }
 
 /// Check command
@@ -297,12 +291,15 @@ fn cmd_check(file: Option<&str>, use_colors: bool) -> ExitCode {
     // Check
     match check(&source) {
         Ok(()) => {
-            if use_colors {
-                println!("{}: {} is valid", "OK".green(), input_path);
+            let ok = if use_colors {
+                "OK".green().to_string()
             } else {
-                println!("OK: {} is valid", input_path);
-            }
-            ExitCode::SUCCESS
+                String::from("OK")
+            };
+            output_status(
+                write_output(None, &format!("{ok}: {input_path} is valid\n")),
+                use_colors,
+            )
         }
         Err(e) => {
             if use_colors {
@@ -345,13 +342,7 @@ fn cmd_import(file: Option<&str>, output: Option<&str>, use_colors: bool) -> Exi
     let output_content = print_sexpr(&sexpr);
 
     // Write output
-    match write_output(output, &output_content) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
-            print_error("Error writing output", &e.to_string(), use_colors);
-            ExitCode::FAILURE
-        }
-    }
+    output_status(write_output(output, &output_content), use_colors)
 }
 
 /// Read input from file or stdin
@@ -368,11 +359,7 @@ fn read_input(path: &str) -> io::Result<String> {
 /// Write output to file or stdout
 fn write_output(path: Option<&str>, content: &str) -> io::Result<()> {
     match path {
-        Some("-") | None => {
-            let mut stdout = io::stdout().lock();
-            stdout.write_all(content.as_bytes())?;
-            stdout.flush()
-        }
+        Some("-") | None => write_stdout(content.as_bytes()),
         Some(p) => {
             // Create parent directories if needed
             if let Some(parent) = Path::new(p).parent() {
@@ -382,5 +369,23 @@ fn write_output(path: Option<&str>, content: &str) -> io::Result<()> {
             }
             fs::write(p, content)
         }
+    }
+}
+
+fn output_status(result: io::Result<()>, use_colors: bool) -> ExitCode {
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            print_error("Error writing output", &e.to_string(), use_colors);
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn write_stdout(bytes: &[u8]) -> io::Result<()> {
+    let mut stdout = io::stdout().lock();
+    match stdout.write_all(bytes).and_then(|()| stdout.flush()) {
+        Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
+        result => result,
     }
 }

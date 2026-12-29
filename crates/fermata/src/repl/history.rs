@@ -256,8 +256,10 @@ mod systemtime_serde {
         D: Deserializer<'de>,
     {
         let secs_f64 = f64::deserialize(deserializer)?;
-        let duration = Duration::from_secs_f64(secs_f64);
-        Ok(UNIX_EPOCH + duration)
+        let duration = Duration::try_from_secs_f64(secs_f64).map_err(serde::de::Error::custom)?;
+        UNIX_EPOCH
+            .checked_add(duration)
+            .ok_or_else(|| serde::de::Error::custom("history timestamp outside system time range"))
     }
 }
 
@@ -884,11 +886,7 @@ mod tests {
             .duration_since(SystemTime::UNIX_EPOCH)
             .unwrap();
 
-        let diff = if original_dur > restored_dur {
-            original_dur - restored_dur
-        } else {
-            restored_dur - original_dur
-        };
+        let diff = original_dur.abs_diff(restored_dur);
         assert!(diff.as_millis() < 1, "Timestamp drift: {:?}", diff);
     }
 
@@ -951,5 +949,21 @@ mod tests {
         } else {
             panic!("Expected Command");
         }
+    }
+
+    #[test]
+    fn test_history_entry_invalid_timestamp_is_serde_error() {
+        let decode = |t: &str| {
+            serde_json::from_str::<HistoryEntry>(&format!(
+                r#"{{"index":1,"timestamp":{t},"kind":{{"type":"Command","raw":"help","output":null}}}}"#
+            ))
+        };
+        for value in ["-1", "1e300", "1e19"] {
+            assert!(decode(value).is_err(), "{value}");
+        }
+        assert_eq!(
+            decode("1.5").unwrap().timestamp(),
+            std::time::UNIX_EPOCH + std::time::Duration::from_millis(1500)
+        );
     }
 }

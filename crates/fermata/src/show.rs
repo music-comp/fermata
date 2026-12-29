@@ -44,46 +44,46 @@ struct RefCategory {
 }
 
 /// Print items in text format with optional colors.
-fn print_text(title: &str, categories: &[RefCategory], use_colors: bool) {
+fn print_text(
+    mut writer: impl std::io::Write,
+    title: &str,
+    categories: &[RefCategory],
+    use_colors: bool,
+) -> std::io::Result<()> {
     if use_colors {
-        println!("{}", title.bold().underline());
+        writeln!(writer, "{}", title.bold().underline())?;
     } else {
-        println!("{}", title);
+        writeln!(writer, "{}", title)?;
     }
-    println!();
+    writeln!(writer)?;
 
     for category in categories {
         if !category.name.is_empty() {
             if use_colors {
-                println!("  {}", category.name.cyan().bold());
+                writeln!(writer, "  {}", category.name.cyan().bold())?;
             } else {
-                println!("  {}", category.name);
+                writeln!(writer, "  {}", category.name)?;
             }
         }
         for item in &category.items {
             if use_colors {
-                print!("    {:16}", item.keyword.green());
+                write!(writer, "    {:16}", item.keyword.green())?;
             } else {
-                print!("    {:16}", item.keyword);
+                write!(writer, "    {:16}", item.keyword)?;
             }
-            print!("  {}", item.description);
+            write!(writer, "  {}", item.description)?;
             if let Some(example) = item.example {
                 if use_colors {
-                    print!("  {}", format!("({})", example).dimmed());
+                    write!(writer, "  {}", format!("({})", example).dimmed())?;
                 } else {
-                    print!("  ({})", example);
+                    write!(writer, "  ({})", example)?;
                 }
             }
-            println!();
+            writeln!(writer)?;
         }
-        println!();
+        writeln!(writer)?;
     }
-}
-
-/// Print items in JSON format.
-fn print_json(categories: &[RefCategory]) {
-    let json = serde_json::to_string_pretty(categories).expect("JSON serialization failed");
-    println!("{}", json);
+    Ok(())
 }
 
 /// Output helper that handles format selection.
@@ -93,11 +93,14 @@ fn output(
     format: OutputFormat,
     use_colors: bool,
 ) -> ExitCode {
-    match format {
-        OutputFormat::Text => print_text(title, &categories, use_colors),
-        OutputFormat::Json => print_json(&categories),
-    }
-    ExitCode::SUCCESS
+    let mut data = Vec::new();
+    let result = match format {
+        OutputFormat::Text => print_text(&mut data, title, &categories, use_colors),
+        OutputFormat::Json => serde_json::to_writer_pretty(&mut data, &categories)
+            .map(|()| data.push(b'\n'))
+            .map_err(std::io::Error::other),
+    };
+    crate::output_status(result.and_then(|()| crate::write_stdout(&data)), use_colors)
 }
 
 // === Show command implementations ===
