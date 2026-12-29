@@ -1056,37 +1056,39 @@ fn test_instrument_shortcuts_and_part_metadata() {
 
 #[test]
 fn test_dynamic_names_preserve_mark_identity_and_invalid_forms() {
-    use crate::ir::direction::DirectionTypeContent;
+    use crate::ir::direction::{DirectionTypeContent, DynamicElement};
     use crate::lang::ast::DynamicMark;
     use crate::lang::direction::{compile_dynamic, parse_dynamic_name};
-    for (name, expected) in [
-        ("pppppp", DynamicMark::PPPPPP),
-        ("ppppp", DynamicMark::PPPPP),
-        ("pppp", DynamicMark::PPPP),
-        ("ppp", DynamicMark::PPP),
-        ("mp", DynamicMark::MP),
-        ("mf", DynamicMark::MF),
-        ("fff", DynamicMark::FFF),
-        ("ffff", DynamicMark::FFFF),
-        ("fffff", DynamicMark::FFFFF),
-        ("ffffff", DynamicMark::FFFFFF),
-        ("sf", DynamicMark::SF),
-        ("sfp", DynamicMark::SFP),
-        ("sfpp", DynamicMark::SFPP),
-        ("sfz", DynamicMark::SFZ),
-        ("sffz", DynamicMark::SFFZ),
-        ("sfzp", DynamicMark::SFZP),
-        ("fz", DynamicMark::FZ),
-        ("pf", DynamicMark::PF),
-        ("rf", DynamicMark::RF),
-        ("rfz", DynamicMark::RFZ),
-        ("niente", DynamicMark::N),
+    for (name, expected, element) in [
+        ("pppppp", DynamicMark::PPPPPP, DynamicElement::PPPPPP),
+        ("ppppp", DynamicMark::PPPPP, DynamicElement::PPPPP),
+        ("pppp", DynamicMark::PPPP, DynamicElement::PPPP),
+        ("ppp", DynamicMark::PPP, DynamicElement::PPP),
+        ("mp", DynamicMark::MP, DynamicElement::MP),
+        ("mf", DynamicMark::MF, DynamicElement::MF),
+        ("fff", DynamicMark::FFF, DynamicElement::FFF),
+        ("ffff", DynamicMark::FFFF, DynamicElement::FFFF),
+        ("fffff", DynamicMark::FFFFF, DynamicElement::FFFFF),
+        ("ffffff", DynamicMark::FFFFFF, DynamicElement::FFFFFF),
+        ("sf", DynamicMark::SF, DynamicElement::SF),
+        ("sfp", DynamicMark::SFP, DynamicElement::SFP),
+        ("sfpp", DynamicMark::SFPP, DynamicElement::SFPP),
+        ("sfz", DynamicMark::SFZ, DynamicElement::SFZ),
+        ("sffz", DynamicMark::SFFZ, DynamicElement::SFFZ),
+        ("sfzp", DynamicMark::SFZP, DynamicElement::SFZP),
+        ("fz", DynamicMark::FZ, DynamicElement::FZ),
+        ("pf", DynamicMark::PF, DynamicElement::PF),
+        ("rf", DynamicMark::RF, DynamicElement::RF),
+        ("rfz", DynamicMark::RFZ, DynamicElement::RFZ),
+        ("niente", DynamicMark::N, DynamicElement::N),
+        ("n", DynamicMark::N, DynamicElement::N),
+        ("Niente", DynamicMark::N, DynamicElement::N),
     ] {
         assert_eq!(parse_dynamic_name(name).unwrap(), expected);
         let direction =
             compile_dynamic(&crate::sexpr::parse(&format!("({name})")).unwrap()).unwrap();
         assert!(
-            matches!(&direction.direction_types[0].content, DirectionTypeContent::Dynamics(d) if d.content.len() == 1),
+            matches!(&direction.direction_types[0].content, DirectionTypeContent::Dynamics(d) if d.content.as_slice() == [element]),
             "{name}"
         );
     }
