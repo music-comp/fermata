@@ -855,3 +855,295 @@ fn test_tuplet_child_error_locations_follow_consumed_ratio() {
     assert!(lang::compile_measure_str("(measure (tuplet 3:0 (note c4 :8)))").is_err());
     assert!(lang::compile_measure_str("(measure (tuplet 3:2 (rest :bad)))").is_err());
 }
+
+#[test]
+fn test_pitch_full_forms_preserve_microtones_and_bounds() {
+    use crate::lang::pitch::{compile_pitch, parse_pitch, parse_pitch_sexpr, parse_pitch_str};
+    use crate::sexpr::Sexpr;
+    use crate::{PitchAlter, PitchStep};
+    let parse = |source: &str| crate::sexpr::parse(source).unwrap();
+    for (step, expected) in [
+        ("C", PitchStep::C),
+        ("D", PitchStep::D),
+        ("E", PitchStep::E),
+        ("F", PitchStep::F),
+        ("G", PitchStep::G),
+        ("A", PitchStep::A),
+        ("B", PitchStep::B),
+    ] {
+        let form = format!("(pitch :step {step} :octave 0)");
+        let pitch = parse_pitch_sexpr(&parse(&form)).unwrap();
+        assert_eq!(pitch.step, expected);
+        assert_eq!(compile_pitch(&pitch).unwrap().octave, 0);
+    }
+    for (alter, expected) in [
+        ("-2", PitchAlter::DoubleFlat),
+        ("-1.5", PitchAlter::ThreeQuarterFlat),
+        ("-1", PitchAlter::Flat),
+        ("-0.5", PitchAlter::QuarterFlat),
+        ("0", PitchAlter::Natural),
+        ("0.5", PitchAlter::QuarterSharp),
+        ("1", PitchAlter::Sharp),
+        ("1.5", PitchAlter::ThreeQuarterSharp),
+        ("2", PitchAlter::DoubleSharp),
+    ] {
+        let form = format!("(pitch :step F :alter {alter} :octave 9)");
+        let pitch = parse_pitch_sexpr(&parse(&form)).unwrap();
+        assert_eq!(pitch.alter, Some(expected));
+        assert_eq!(
+            compile_pitch(&pitch).unwrap().alter,
+            Some(expected.to_semitones())
+        );
+    }
+    for (suffix, alter) in [
+        ("#", PitchAlter::Sharp),
+        ("s", PitchAlter::Sharp),
+        ("b", PitchAlter::Flat),
+        ("##", PitchAlter::DoubleSharp),
+        ("x", PitchAlter::DoubleSharp),
+        ("bb", PitchAlter::DoubleFlat),
+        ("n", PitchAlter::Natural),
+        ("+", PitchAlter::QuarterSharp),
+        ("d", PitchAlter::QuarterFlat),
+        ("+#", PitchAlter::ThreeQuarterSharp),
+        ("#+", PitchAlter::ThreeQuarterSharp),
+        ("db", PitchAlter::ThreeQuarterFlat),
+        ("bd", PitchAlter::ThreeQuarterFlat),
+    ] {
+        let name = format!("c{suffix}4");
+        assert_eq!(parse_pitch_str(&name).unwrap().alter, Some(alter), "{name}");
+        assert_eq!(
+            parse_pitch(&name).unwrap().alter,
+            Some(alter.to_semitones())
+        );
+    }
+    assert!(parse_pitch_sexpr(&Sexpr::Integer(4)).is_err());
+    for source in [
+        "()",
+        "(wrong)",
+        "(pitch :step)",
+        "(pitch :step CC :octave 4)",
+        "(pitch :step 3 :octave 4)",
+        "(pitch :step C)",
+        "(pitch :octave 4)",
+        "(pitch :step C :octave 10)",
+        "(pitch :step C :octave -1)",
+        "(pitch :step C :octave x)",
+        "(pitch :step C :alter 3 :octave 4)",
+        "(pitch :step C :alter 0.25 :octave 4)",
+        "(pitch :step C :alter bogus :octave 4)",
+        "(pitch :step C :unknown 2 :octave 4)",
+        "(pitch C :octave 4)",
+    ] {
+        assert!(parse_pitch_sexpr(&parse(source)).is_err(), "{source}");
+    }
+    for name in ["", "c", "c#", "z4", "cé4", "c4x", "c10", "c999"] {
+        assert!(parse_pitch_str(name).is_err(), "{name}");
+    }
+}
+
+#[test]
+fn test_duration_forms_numeric_types_and_invalid_bounds() {
+    use crate::lang::ast::DurationBase;
+    use crate::lang::duration::{
+        compile_duration_type, parse_duration_sexpr, try_compile_duration_divisions_with,
+    };
+    for (number, base) in [
+        (1, DurationBase::Whole),
+        (2, DurationBase::Half),
+        (4, DurationBase::Quarter),
+        (8, DurationBase::Eighth),
+        (16, DurationBase::Sixteenth),
+        (32, DurationBase::ThirtySecond),
+        (64, DurationBase::SixtyFourth),
+        (128, DurationBase::OneTwentyEighth),
+        (256, DurationBase::TwoFiftySixth),
+        (512, DurationBase::FiveTwelfth),
+        (1024, DurationBase::OneThousandTwentyFourth),
+    ] {
+        let form = format!("(duration :type {number} :dots 2)");
+        let duration = parse_duration_sexpr(&crate::sexpr::parse(&form).unwrap()).unwrap();
+        assert_eq!(duration.base, base);
+        assert_eq!(duration.dots, 2);
+        assert!(compile_duration_type(&base).size.is_none());
+        assert!(try_compile_duration_divisions_with(&duration, 960).is_ok());
+        assert!(try_compile_duration_divisions_with(&duration, 0).is_err());
+    }
+    for form in [
+        ":q",
+        "q.",
+        "(duration :base quarter :dots 1)",
+        "(duration :base :half :dots 4)",
+    ] {
+        assert!(
+            parse_duration_sexpr(&crate::sexpr::parse(form).unwrap()).is_ok(),
+            "{form}"
+        );
+    }
+    for form in [
+        "4",
+        "()",
+        "(wrong)",
+        "(duration)",
+        "(duration :base)",
+        "(duration :base 3)",
+        "(duration :base 4 :dots -1)",
+        "(duration :base 4 :dots 5)",
+        "(duration :base 4 :dots x)",
+        "(duration :base 4 :unknown 1)",
+        "(duration base 4)",
+        "(duration :base (q))",
+    ] {
+        assert!(
+            parse_duration_sexpr(&crate::sexpr::parse(form).unwrap()).is_err(),
+            "{form}"
+        );
+    }
+}
+
+#[test]
+fn test_instrument_shortcuts_and_part_metadata() {
+    for (keyword, name) in [
+        ("piano", "Piano"),
+        ("violin", "Violin"),
+        ("viola", "Viola"),
+        ("violoncello", "Cello"),
+        ("contrabass", "Double Bass"),
+        ("flute", "Flute"),
+        ("oboe", "Oboe"),
+        ("clarinet", "Clarinet"),
+        ("bassoon", "Bassoon"),
+        ("french-horn", "Horn"),
+        ("trumpet", "Trumpet"),
+        ("trombone", "Trombone"),
+        ("tuba", "Tuba"),
+        ("vocal", "Voice"),
+        ("soprano", "Soprano"),
+        ("alto", "Alto"),
+        ("tenor", "Tenor"),
+        ("baritone", "Baritone"),
+        ("guitar", "Guitar"),
+        ("harp", "Harp"),
+        ("timpani", "Timpani"),
+        ("perc", "Percussion"),
+        ("celesta", "Celesta"),
+    ] {
+        let source = format!("(part :{keyword} :id \"P7\" :abbr \"Inst.\" (measure (note c4 :q)))");
+        let part = lang::compile_part_str(&source).unwrap();
+        assert_eq!(part.score_part.part_name.value, name, "{keyword}");
+        assert_eq!(part.part.id, "P7");
+        assert_eq!(part.score_part.part_abbreviation.unwrap().value, "Inst.");
+        assert_eq!(part.part.measures.len(), 1);
+    }
+    let part = lang::compile_part_str("(part)").unwrap();
+    assert_eq!(part.score_part.part_name.value, "Part 1");
+    let part = lang::compile_part_str("(part :name \"Solo\" :abbreviation \"S.\")").unwrap();
+    assert_eq!(part.score_part.part_name.value, "Solo");
+    assert_eq!(part.score_part.part_abbreviation.unwrap().value, "S.");
+    for source in [
+        "()",
+        "(wrong)",
+        "(part :name)",
+        "(part :name 4)",
+        "(part :id)",
+        "(part :id 4)",
+        "(part :abbr)",
+        "(part :abbr 4)",
+    ] {
+        assert!(lang::compile_part_str(source).is_err(), "{source}");
+    }
+}
+
+#[test]
+fn test_dynamic_names_preserve_mark_identity_and_invalid_forms() {
+    use crate::ir::direction::DirectionTypeContent;
+    use crate::lang::ast::DynamicMark;
+    use crate::lang::direction::{compile_dynamic, parse_dynamic_name};
+    for (name, expected) in [
+        ("pppppp", DynamicMark::PPPPPP),
+        ("ppppp", DynamicMark::PPPPP),
+        ("pppp", DynamicMark::PPPP),
+        ("ppp", DynamicMark::PPP),
+        ("mp", DynamicMark::MP),
+        ("mf", DynamicMark::MF),
+        ("fff", DynamicMark::FFF),
+        ("ffff", DynamicMark::FFFF),
+        ("fffff", DynamicMark::FFFFF),
+        ("ffffff", DynamicMark::FFFFFF),
+        ("sf", DynamicMark::SF),
+        ("sfp", DynamicMark::SFP),
+        ("sfpp", DynamicMark::SFPP),
+        ("sfz", DynamicMark::SFZ),
+        ("sffz", DynamicMark::SFFZ),
+        ("sfzp", DynamicMark::SFZP),
+        ("fz", DynamicMark::FZ),
+        ("pf", DynamicMark::PF),
+        ("rf", DynamicMark::RF),
+        ("rfz", DynamicMark::RFZ),
+        ("niente", DynamicMark::N),
+    ] {
+        assert_eq!(parse_dynamic_name(name).unwrap(), expected);
+        let direction =
+            compile_dynamic(&crate::sexpr::parse(&format!("({name})")).unwrap()).unwrap();
+        assert!(
+            matches!(&direction.direction_types[0].content, DirectionTypeContent::Dynamics(d) if d.content.len() == 1),
+            "{name}"
+        );
+    }
+    for source in ["()", "4", "(4)", "(unknown)"] {
+        assert!(
+            compile_dynamic(&crate::sexpr::parse(source).unwrap()).is_err(),
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn test_tempo_notation_all_base_values_preserve_unit() {
+    use crate::ir::direction::{DirectionTypeContent, MetronomeContent};
+    use crate::ir::duration::NoteTypeValue;
+    use crate::lang::ast::{DurationBase, TempoMark};
+    use crate::lang::direction::compile_tempo_mark;
+    for (base, expected) in [
+        (DurationBase::Maxima, NoteTypeValue::Maxima),
+        (DurationBase::Long, NoteTypeValue::Long),
+        (DurationBase::Breve, NoteTypeValue::Breve),
+        (DurationBase::Whole, NoteTypeValue::Whole),
+        (DurationBase::Half, NoteTypeValue::Half),
+        (DurationBase::Quarter, NoteTypeValue::Quarter),
+        (DurationBase::Eighth, NoteTypeValue::Eighth),
+        (DurationBase::Sixteenth, NoteTypeValue::N16th),
+        (DurationBase::ThirtySecond, NoteTypeValue::N32nd),
+        (DurationBase::SixtyFourth, NoteTypeValue::N64th),
+        (DurationBase::OneTwentyEighth, NoteTypeValue::N128th),
+        (DurationBase::TwoFiftySixth, NoteTypeValue::N256th),
+        (DurationBase::FiveTwelfth, NoteTypeValue::N512th),
+        (
+            DurationBase::OneThousandTwentyFourth,
+            NoteTypeValue::N1024th,
+        ),
+    ] {
+        let mark = TempoMark {
+            text: None,
+            beat_unit: Some(base),
+            beat_unit_dots: 2,
+            per_minute: Some(72),
+        };
+        let direction = compile_tempo_mark(&mark).unwrap();
+        match &direction.direction_types[0].content {
+            DirectionTypeContent::Metronome(m) => match &m.content {
+                MetronomeContent::PerMinute {
+                    beat_unit,
+                    beat_unit_dots,
+                    per_minute,
+                } => {
+                    assert_eq!(*beat_unit, expected);
+                    assert_eq!(*beat_unit_dots, 2);
+                    assert_eq!(per_minute.value, "72");
+                }
+                other => panic!("{other:?}"),
+            },
+            other => panic!("{other:?}"),
+        }
+    }
+}
