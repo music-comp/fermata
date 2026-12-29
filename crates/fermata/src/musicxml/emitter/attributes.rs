@@ -2330,3 +2330,187 @@ mod tests {
         assert!(xml.contains("<chromatic>0</chromatic>"));
     }
 }
+
+#[cfg(test)]
+mod ci_attribute_witnesses {
+    use super::*;
+    use crate::ir::attributes::{
+        Attributes, Cancel, CancelLocation, Clef, ClefSign, GroupSymbolValue, Key, KeyContent,
+        KeyStep, MeasureStyle, MeasureStyleContent, Mode, PartSymbol, StaffDetails, StaffTuning,
+        StaffType, Time, TimeContent, TimeSignature, TimeSymbol, TraditionalKey, Transpose,
+    };
+    use crate::ir::common::{AccidentalValue, Position, StartStop, YesNo};
+    use crate::ir::pitch::Step;
+
+    #[test]
+    fn test_emit_attributes_mixed_notation_preserves_fields() {
+        let attrs = Attributes {
+            divisions: Some(960),
+            keys: vec![
+                Key {
+                    number: Some(1),
+                    print_object: Some(YesNo::No),
+                    content: KeyContent::Traditional(TraditionalKey {
+                        cancel: Some(Cancel {
+                            fifths: 2,
+                            location: Some(CancelLocation::BeforeBarline),
+                        }),
+                        fifths: -3,
+                        mode: Some(Mode::Minor),
+                    }),
+                },
+                Key {
+                    number: Some(2),
+                    print_object: Some(YesNo::Yes),
+                    content: KeyContent::NonTraditional(vec![
+                        KeyStep {
+                            step: Step::F,
+                            alter: 0.5,
+                            accidental: Some(AccidentalValue::QuarterSharp),
+                        },
+                        KeyStep {
+                            step: Step::B,
+                            alter: -1.0,
+                            accidental: None,
+                        },
+                    ]),
+                },
+            ],
+            times: vec![
+                Time {
+                    number: Some(1),
+                    symbol: Some(TimeSymbol::Cut),
+                    print_object: Some(YesNo::Yes),
+                    content: TimeContent::Measured {
+                        signatures: vec![
+                            TimeSignature {
+                                beats: "3+2".into(),
+                                beat_type: "8".into(),
+                            },
+                            TimeSignature {
+                                beats: "2".into(),
+                                beat_type: "4".into(),
+                            },
+                        ],
+                    },
+                },
+                Time {
+                    number: Some(2),
+                    symbol: None,
+                    print_object: None,
+                    content: TimeContent::SenzaMisura("free".into()),
+                },
+                Time {
+                    number: None,
+                    symbol: None,
+                    print_object: None,
+                    content: TimeContent::SenzaMisura(String::new()),
+                },
+            ],
+            staves: Some(2),
+            instruments: Some(2),
+            part_symbol: Some(PartSymbol {
+                value: GroupSymbolValue::Brace,
+                top_staff: Some(1),
+                bottom_staff: Some(2),
+                position: Position {
+                    default_x: Some(4.0),
+                    ..Default::default()
+                },
+                color: Some("#112233".into()),
+            }),
+            clefs: vec![Clef {
+                sign: ClefSign::F,
+                line: Some(4),
+                octave_change: Some(-1),
+                number: Some(2),
+                size: None,
+                print_object: Some(YesNo::No),
+            }],
+            staff_details: vec![StaffDetails {
+                number: Some(2),
+                staff_type: Some(StaffType::Cue),
+                staff_lines: Some(4),
+                staff_tuning: vec![StaffTuning {
+                    line: 2,
+                    tuning_step: Step::G,
+                    tuning_alter: Some(-0.5),
+                    tuning_octave: 3,
+                }],
+                capo: Some(2),
+                staff_size: Some(85.0),
+            }],
+            transpose: vec![Transpose {
+                number: Some(2),
+                diatonic: Some(-1),
+                chromatic: -2,
+                octave_change: Some(-1),
+                double: Some(YesNo::Yes),
+            }],
+            measure_styles: vec![
+                MeasureStyle {
+                    number: Some(2),
+                    content: MeasureStyleContent::MultipleRest {
+                        count: 4,
+                        use_symbols: Some(YesNo::Yes),
+                    },
+                },
+                MeasureStyle {
+                    number: None,
+                    content: MeasureStyleContent::MeasureRepeat {
+                        r#type: StartStop::Start,
+                        slashes: Some(3),
+                    },
+                },
+                MeasureStyle {
+                    number: None,
+                    content: MeasureStyleContent::BeatRepeat {
+                        r#type: StartStop::Stop,
+                        slashes: Some(2),
+                    },
+                },
+                MeasureStyle {
+                    number: None,
+                    content: MeasureStyleContent::Slash {
+                        r#type: StartStop::Start,
+                        use_stems: Some(YesNo::No),
+                    },
+                },
+            ],
+            ..Default::default()
+        };
+        let mut writer = XmlWriter::new();
+        emit_attributes(&mut writer, &attrs).unwrap();
+        let xml = writer.into_string().unwrap();
+        for expected in [
+            "<cancel location=\"before-barline\">2</cancel>",
+            "<fifths>-3</fifths>",
+            "<mode>minor</mode>",
+            "<key-step>F</key-step>",
+            "<key-alter>0.5</key-alter>",
+            "<key-accidental>quarter-sharp</key-accidental>",
+            "<beats>3+2</beats>",
+            "<beat-type>8</beat-type>",
+            "<senza-misura>free</senza-misura>",
+            "<senza-misura/>",
+            "<part-symbol",
+            "<staff-type>cue</staff-type>",
+            "<staff-lines>4</staff-lines>",
+            "<tuning-step>G</tuning-step>",
+            "<tuning-alter>-0.5</tuning-alter>",
+            "<tuning-octave>3</tuning-octave>",
+            "<capo>2</capo>",
+            "<staff-size>85</staff-size>",
+            "<sign>F</sign>",
+            "<clef-octave-change>-1</clef-octave-change>",
+            "<chromatic>-2</chromatic>",
+            "<double/>",
+            "<multiple-rest use-symbols=\"yes\">4</multiple-rest>",
+            "<measure-repeat type=\"start\" slashes=\"3\"",
+            "<beat-repeat type=\"stop\" slashes=\"2\"",
+            "<slash type=\"start\" use-stems=\"no\"",
+        ] {
+            assert!(xml.contains(expected), "missing {expected} in {xml}");
+        }
+    }
+}

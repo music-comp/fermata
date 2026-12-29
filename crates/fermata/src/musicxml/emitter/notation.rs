@@ -4017,3 +4017,129 @@ mod tests {
         assert!(xml.contains("<other-articulation>test-artic</other-articulation>"));
     }
 }
+
+#[cfg(test)]
+mod ci_ornament_witnesses {
+    use super::*;
+    use crate::ir::common::{AboveBelow, Position, StartStop, YesNo};
+    use crate::ir::duration::NoteTypeValue;
+    use crate::ir::notation::{
+        EmptyTrillSound, LineShape, Mordent, ShowTuplet, StartNote, TrillStep, Tuplet, TupletDot,
+        TupletNumber, TupletPortion, TupletType, Turn, TwoNoteTurn,
+    };
+
+    #[test]
+    fn test_emit_ornament_performance_attributes_preserve_values() {
+        let trill = EmptyTrillSound {
+            placement: Some(AboveBelow::Above),
+            position: Position::default(),
+            start_note: Some(StartNote::Upper),
+            trill_step: Some(TrillStep::Half),
+            two_note_turn: Some(TwoNoteTurn::Whole),
+            accelerate: Some(YesNo::Yes),
+            beats: Some(4.0),
+            second_beat: Some(25.0),
+            last_beat: Some(75.0),
+        };
+        let turn = Turn {
+            slash: Some(YesNo::No),
+            placement: Some(AboveBelow::Below),
+            position: Position::default(),
+            start_note: Some(StartNote::Main),
+            trill_step: Some(TrillStep::Whole),
+            two_note_turn: Some(TwoNoteTurn::Half),
+            accelerate: Some(YesNo::No),
+            beats: Some(3.0),
+            second_beat: Some(20.0),
+            last_beat: Some(80.0),
+        };
+        let mordent = Mordent {
+            long: Some(YesNo::Yes),
+            approach: Some(AboveBelow::Above),
+            departure: Some(AboveBelow::Below),
+            placement: Some(AboveBelow::Above),
+            position: Position::default(),
+            start_note: Some(StartNote::Below),
+            trill_step: Some(TrillStep::Unison),
+            two_note_turn: Some(TwoNoteTurn::None),
+            accelerate: Some(YesNo::Yes),
+            beats: Some(5.0),
+            second_beat: Some(15.0),
+            last_beat: Some(85.0),
+        };
+        let mut writer = XmlWriter::new();
+        emit_empty_trill_sound(&mut writer, "trill-mark", &trill).unwrap();
+        emit_turn(&mut writer, "turn", &turn).unwrap();
+        emit_mordent(&mut writer, "mordent", &mordent).unwrap();
+        let xml = writer.into_string().unwrap();
+        for expected in [
+            "<trill-mark",
+            "start-note=\"upper\"",
+            "trill-step=\"half\"",
+            "two-note-turn=\"whole\"",
+            "accelerate=\"yes\"",
+            "second-beat=\"25\"",
+            "<turn",
+            "slash=\"no\"",
+            "placement=\"below\"",
+            "start-note=\"main\"",
+            "<mordent",
+            "long=\"yes\"",
+            "approach=\"above\"",
+            "departure=\"below\"",
+            "trill-step=\"unison\"",
+            "two-note-turn=\"none\"",
+            "last-beat=\"85\"",
+        ] {
+            assert!(xml.contains(expected), "missing {expected} in {xml}");
+        }
+    }
+
+    #[test]
+    fn test_emit_tuplet_portions_preserve_display_fields() {
+        let portion = TupletPortion {
+            tuplet_number: Some(TupletNumber {
+                value: 3,
+                font: Default::default(),
+                color: None,
+            }),
+            tuplet_type: Some(TupletType {
+                value: NoteTypeValue::Eighth,
+                font: Default::default(),
+                color: None,
+            }),
+            tuplet_dots: vec![TupletDot::default()],
+        };
+        let tuplet = Tuplet {
+            r#type: StartStop::Start,
+            number: Some(2),
+            bracket: Some(YesNo::Yes),
+            show_number: Some(ShowTuplet::Both),
+            show_type: Some(ShowTuplet::Actual),
+            line_shape: Some(LineShape::Curved),
+            position: Position::default(),
+            placement: Some(AboveBelow::Above),
+            tuplet_actual: Some(portion.clone()),
+            tuplet_normal: Some(portion),
+        };
+        let mut writer = XmlWriter::new();
+        emit_tuplet(&mut writer, &tuplet).unwrap();
+        let xml = writer.into_string().unwrap();
+        for expected in [
+            "type=\"start\"",
+            "number=\"2\"",
+            "bracket=\"yes\"",
+            "show-number=\"both\"",
+            "show-type=\"actual\"",
+            "line-shape=\"curved\"",
+            "placement=\"above\"",
+            "<tuplet-actual>",
+            "<tuplet-normal>",
+            "<tuplet-number>3</tuplet-number>",
+            "<tuplet-type>eighth</tuplet-type>",
+            "<tuplet-dot/>",
+        ] {
+            assert!(xml.contains(expected), "missing {expected} in {xml}");
+        }
+    }
+}

@@ -3345,3 +3345,386 @@ mod tests {
         assert!(xml.contains("<page-margins type=\"even\">"));
     }
 }
+
+#[cfg(test)]
+mod ci_metadata_witnesses {
+    use super::*;
+    use crate::ir::attributes::GroupSymbolValue;
+    use crate::ir::common::{
+        Encoding, EncodingContent, Font, FontSize, FontStyle, FontWeight, Identification,
+        LeftCenterRight, Position, PrintStyle, Supports, TopMiddleBottom, TypedText, YesNo,
+    };
+    use crate::ir::part::{
+        GroupBarline, GroupBarlineValue, GroupName, GroupSymbol, MidiDevice, MidiInstrument,
+        NameDisplay, NameDisplayContent, PartGroup, PartName, ScoreInstrument, ScorePart,
+        SoloOrEnsemble, VirtualInstrument,
+    };
+    use crate::ir::score::{
+        CreditImage, CreditSymbol, CreditWords, Distance, Divider, LineWidth, LyricFont,
+        LyricLanguage, MarginType, NoteSize, NoteSizeType, PageLayout, PageMargins, Scaling,
+        StaffLayout, SystemDividers, SystemLayout, SystemMargins,
+    };
+
+    fn styled() -> PrintStyle {
+        PrintStyle {
+            position: Position {
+                default_x: Some(12.0),
+                default_y: Some(-8.0),
+                relative_x: Some(3.0),
+                relative_y: Some(4.0),
+            },
+            font: Font {
+                font_family: Some("Bravura".into()),
+                font_style: Some(FontStyle::Italic),
+                font_size: Some(FontSize::Points(11.5)),
+                font_weight: Some(FontWeight::Bold),
+            },
+            color: Some("#123456".into()),
+        }
+    }
+
+    #[test]
+    fn test_emit_defaults_populated_layout_and_fonts_preserves_values() {
+        let font = styled().font;
+        let defaults = Defaults {
+            scaling: Some(Scaling {
+                millimeters: 7.0,
+                tenths: 40.0,
+            }),
+            page_layout: Some(PageLayout {
+                page_height: Some(1680.0),
+                page_width: Some(1188.0),
+                page_margins: vec![
+                    PageMargins {
+                        r#type: Some(MarginType::Odd),
+                        left: 70.0,
+                        right: 50.0,
+                        top: 40.0,
+                        bottom: 45.0,
+                    },
+                    PageMargins {
+                        r#type: Some(MarginType::Even),
+                        left: 50.0,
+                        right: 70.0,
+                        top: 42.0,
+                        bottom: 47.0,
+                    },
+                ],
+            }),
+            system_layout: Some(SystemLayout {
+                system_margins: Some(SystemMargins {
+                    left: 10.0,
+                    right: 20.0,
+                }),
+                system_distance: Some(120.0),
+                top_system_distance: Some(75.0),
+                system_dividers: Some(SystemDividers {
+                    left_divider: Some(Divider {
+                        print_object: Some(YesNo::Yes),
+                        ..Default::default()
+                    }),
+                    right_divider: Some(Divider {
+                        print_object: Some(YesNo::No),
+                        ..Default::default()
+                    }),
+                }),
+            }),
+            staff_layout: vec![StaffLayout {
+                number: Some(2),
+                staff_distance: Some(65.0),
+            }],
+            appearance: Some(crate::ir::score::Appearance {
+                line_widths: vec![LineWidth {
+                    r#type: "stem".into(),
+                    value: 0.8,
+                }],
+                note_sizes: vec![NoteSize {
+                    r#type: NoteSizeType::GraceCue,
+                    value: 65.0,
+                }],
+                distances: vec![Distance {
+                    r#type: "hyphen".into(),
+                    value: 5.0,
+                }],
+                ..Default::default()
+            }),
+            music_font: Some(font.clone()),
+            word_font: Some(font.clone()),
+            lyric_fonts: vec![LyricFont {
+                number: Some("2".into()),
+                name: Some("verse".into()),
+                font,
+            }],
+            lyric_languages: vec![LyricLanguage {
+                number: Some("2".into()),
+                name: Some("verse".into()),
+                lang: "fr".into(),
+            }],
+        };
+        let mut writer = XmlWriter::new();
+        emit_defaults(&mut writer, &defaults).unwrap();
+        let xml = writer.into_string().unwrap();
+        for expected in [
+            "<page-height>1680</page-height>",
+            "<page-width>1188</page-width>",
+            "type=\"odd\"",
+            "type=\"even\"",
+            "<left-margin>70</left-margin>",
+            "<right-margin>20</right-margin>",
+            "<system-distance>120</system-distance>",
+            "<top-system-distance>75</top-system-distance>",
+            "<left-divider print-object=\"yes\"",
+            "<right-divider print-object=\"no\"",
+            "<staff-distance>65</staff-distance>",
+            "<line-width type=\"stem\">0.8</line-width>",
+            "type=\"grace-cue\"",
+            "<distance type=\"hyphen\">5</distance>",
+            "font-family=\"Bravura\"",
+            "font-style=\"italic\"",
+            "font-weight=\"bold\"",
+            "font-size=\"11.5\"",
+            "<lyric-font number=\"2\" name=\"verse\"",
+            "xml:lang=\"fr\"",
+        ] {
+            assert!(xml.contains(expected), "missing {expected} in {xml}");
+        }
+    }
+
+    #[test]
+    fn test_emit_score_part_populated_playback_and_displays_preserves_fields() {
+        let display = NameDisplay {
+            print_object: Some(YesNo::No),
+            content: vec![NameDisplayContent::DisplayText(
+                crate::ir::common::FormattedText {
+                    value: "Cl & Co".into(),
+                    print_style: styled(),
+                    lang: Some("en".into()),
+                },
+            )],
+        };
+        let part = ScorePart {
+            id: "P2".into(),
+            identification: Some(Identification {
+                creators: vec![TypedText {
+                    value: "A. Composer".into(),
+                    r#type: Some("composer".into()),
+                }],
+                encoding: Some(Encoding {
+                    content: vec![
+                        EncodingContent::EncodingDate("2026-12-28".into()),
+                        EncodingContent::Encoder(TypedText {
+                            value: "Editor".into(),
+                            r#type: Some("person".into()),
+                        }),
+                        EncodingContent::Software("Fermata".into()),
+                        EncodingContent::EncodingDescription("Study".into()),
+                        EncodingContent::Supports(Supports {
+                            r#type: YesNo::Yes,
+                            element: "beam".into(),
+                            attribute: Some("number".into()),
+                            value: Some("1".into()),
+                        }),
+                    ],
+                }),
+                source: Some("Manuscript".into()),
+                rights: vec![TypedText {
+                    value: "CC".into(),
+                    r#type: None,
+                }],
+                relations: vec![TypedText {
+                    value: "Suite".into(),
+                    r#type: Some("collection".into()),
+                }],
+                ..Default::default()
+            }),
+            part_name: PartName {
+                value: "Clarinet".into(),
+                print_style: styled(),
+                print_object: Some(YesNo::Yes),
+                justify: Some(LeftCenterRight::Left),
+            },
+            part_name_display: Some(display.clone()),
+            part_abbreviation: Some(PartName {
+                value: "Cl".into(),
+                print_style: styled(),
+                print_object: Some(YesNo::No),
+                justify: Some(LeftCenterRight::Right),
+            }),
+            part_abbreviation_display: Some(display),
+            group: vec!["Woodwind".into()],
+            score_instruments: vec![
+                ScoreInstrument {
+                    id: "I1".into(),
+                    instrument_name: "Clarinet".into(),
+                    instrument_abbreviation: Some("Cl".into()),
+                    instrument_sound: Some("wind.reed.clarinet".into()),
+                    solo_or_ensemble: Some(SoloOrEnsemble::Solo),
+                    virtual_instrument: Some(VirtualInstrument {
+                        virtual_library: Some("Library".into()),
+                        virtual_name: Some("Reed".into()),
+                    }),
+                },
+                ScoreInstrument {
+                    id: "I2".into(),
+                    instrument_name: "Choir".into(),
+                    instrument_abbreviation: None,
+                    instrument_sound: None,
+                    solo_or_ensemble: Some(SoloOrEnsemble::Ensemble(4)),
+                    virtual_instrument: None,
+                },
+            ],
+            midi_devices: vec![MidiDevice {
+                value: "Device".into(),
+                port: Some(2),
+                id: Some("I1".into()),
+            }],
+            midi_instruments: vec![MidiInstrument {
+                id: "I1".into(),
+                midi_channel: Some(3),
+                midi_name: Some("Reed".into()),
+                midi_bank: Some(2),
+                midi_program: Some(72),
+                midi_unpitched: Some(40),
+                volume: Some(75.5),
+                pan: Some(-30.0),
+                elevation: Some(10.0),
+            }],
+        };
+        let mut writer = XmlWriter::new();
+        emit_score_part(&mut writer, &part).unwrap();
+        let xml = writer.into_string().unwrap();
+        for expected in [
+            "<creator type=\"composer\">A. Composer</creator>",
+            "<encoding-date>2026-12-28</encoding-date>",
+            "<encoder type=\"person\">Editor</encoder>",
+            "<software>Fermata</software>",
+            "<encoding-description>Study</encoding-description>",
+            "element=\"beam\"",
+            "<source>Manuscript</source>",
+            "<relation type=\"collection\">Suite</relation>",
+            "default-x=\"12\"",
+            "relative-y=\"4\"",
+            "color=\"#123456\"",
+            "<part-name-display print-object=\"no\"",
+            "Cl &amp; Co",
+            "xml:lang=\"en\"",
+            "<part-abbreviation",
+            "<group>Woodwind</group>",
+            "<solo/>",
+            "<ensemble>4</ensemble>",
+            "<instrument-sound>wind.reed.clarinet</instrument-sound>",
+            "<virtual-library>Library</virtual-library>",
+            "<virtual-name>Reed</virtual-name>",
+            "<midi-channel>3</midi-channel>",
+            "<midi-bank>2</midi-bank>",
+            "<midi-program>72</midi-program>",
+            "<midi-unpitched>40</midi-unpitched>",
+            "<volume>75.5</volume>",
+            "<pan>-30</pan>",
+            "<elevation>10</elevation>",
+            "port=\"2\"",
+        ] {
+            assert!(xml.contains(expected), "missing {expected} in {xml}");
+        }
+    }
+
+    #[test]
+    fn test_emit_part_group_populated_fields_preserves_bracket_and_names() {
+        let name = GroupName {
+            value: "Winds".into(),
+            print_style: styled(),
+            justify: Some(LeftCenterRight::Center),
+        };
+        let group = PartGroup {
+            r#type: crate::ir::common::StartStop::Start,
+            number: Some("2".into()),
+            group_name: Some(name.clone()),
+            group_name_display: Some(NameDisplay::default()),
+            group_abbreviation: Some(GroupName {
+                value: "Ww".into(),
+                ..name
+            }),
+            group_abbreviation_display: Some(NameDisplay::default()),
+            group_symbol: Some(GroupSymbol {
+                value: GroupSymbolValue::Bracket,
+                position: styled().position,
+                color: Some("#abcdef".into()),
+            }),
+            group_barline: Some(GroupBarline {
+                value: GroupBarlineValue::Mensurstrich,
+                color: Some("#123456".into()),
+            }),
+            group_time: Some(()),
+            editorial: Default::default(),
+        };
+        let mut writer = XmlWriter::new();
+        emit_part_group(&mut writer, &group).unwrap();
+        let xml = writer.into_string().unwrap();
+        for expected in [
+            "<part-group type=\"start\" number=\"2\"",
+            "justify=\"center\"",
+            ">Winds</group-name>",
+            ">Ww</group-abbreviation>",
+            "<group-name-display",
+            "<group-abbreviation-display",
+            ">bracket</group-symbol>",
+            "color=\"#abcdef\"",
+            ">Mensurstrich</group-barline>",
+            "<group-time/>",
+        ] {
+            assert!(xml.contains(expected), "missing {expected} in {xml}");
+        }
+    }
+
+    #[test]
+    fn test_emit_credit_populated_style_and_alignment_preserves_values() {
+        let credit = Credit {
+            page: Some(3),
+            content: vec![
+                CreditContent::CreditType("title".into()),
+                CreditContent::CreditImage(CreditImage {
+                    source: "cover.png".into(),
+                    r#type: "image/png".into(),
+                    position: styled().position,
+                }),
+                CreditContent::CreditWords(CreditWords {
+                    value: "Suite & more".into(),
+                    print_style: styled(),
+                    justify: Some(LeftCenterRight::Center),
+                    halign: Some(LeftCenterRight::Right),
+                    valign: Some(TopMiddleBottom::Top),
+                    lang: Some("en".into()),
+                }),
+                CreditContent::CreditSymbol(CreditSymbol {
+                    value: "segno".into(),
+                    print_style: styled(),
+                    justify: Some(LeftCenterRight::Left),
+                    halign: Some(LeftCenterRight::Center),
+                    valign: Some(TopMiddleBottom::Bottom),
+                }),
+            ],
+        };
+        let mut writer = XmlWriter::new();
+        emit_credit(&mut writer, &credit).unwrap();
+        let xml = writer.into_string().unwrap();
+        for expected in [
+            "<credit page=\"3\"",
+            "<credit-type>title</credit-type>",
+            "source=\"cover.png\"",
+            "type=\"image/png\"",
+            "default-x=\"12\"",
+            "default-y=\"-8\"",
+            "justify=\"center\"",
+            "halign=\"right\"",
+            "valign=\"top\"",
+            "font-family=\"Bravura\"",
+            "font-size=\"11.5\"",
+            "xml:lang=\"en\"",
+            "Suite &amp; more",
+            "valign=\"bottom\"",
+            ">segno</credit-symbol>",
+        ] {
+            assert!(xml.contains(expected), "missing {expected} in {xml}");
+        }
+    }
+}
