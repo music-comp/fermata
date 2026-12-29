@@ -302,8 +302,9 @@ pub(crate) fn emit_other_notation(
     w: &mut XmlWriter,
     other: &OtherNotation,
 ) -> Result<(), EmitError> {
-    let mut elem = ElementBuilder::new("other-notation")
-        .attr("type", start_stop_single_to_string(&other.r#type));
+    let mut elem =
+        super::score::style_attrs(ElementBuilder::new("other-notation"), &other.print_style)
+            .attr("type", start_stop_single_to_string(&other.r#type));
 
     if let Some(number) = other.number {
         elem = elem.attr("number", &number.to_string());

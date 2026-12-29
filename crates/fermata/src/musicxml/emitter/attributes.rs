@@ -91,29 +91,41 @@ pub(crate) fn emit_attributes(w: &mut XmlWriter, attrs: &Attributes) -> Result<(
 
     for details in &attrs.staff_details {
         use crate::ir::attributes::StaffType;
-        if !details.staff_tuning.is_empty() {
-            return Err(EmitError::InvalidData(
-                "unsupported staff-details/staff-tuning".into(),
-            ));
-        }
-        let mut elem =
-            ElementBuilder::new("staff-details").optional_attr("number", &details.number);
-        if let Some(staff_type) = details.staff_type {
-            elem = elem.attr(
-                "staff-type",
-                match staff_type {
-                    StaffType::Ossia => "ossia",
-                    StaffType::Editorial => "editorial",
-                    StaffType::Cue => "cue",
-                    StaffType::Regular => "regular",
-                    StaffType::Alternate => "alternate",
-                },
-            );
-        }
+        let elem = ElementBuilder::new("staff-details").optional_attr("number", &details.number);
         w.write_start(elem)
             .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+        if let Some(staff_type) = details.staff_type {
+            let name = match staff_type {
+                StaffType::Ossia => "ossia",
+                StaffType::Editorial => "editorial",
+                StaffType::Cue => "cue",
+                StaffType::Regular => "regular",
+                StaffType::Alternate => "alternate",
+            };
+            w.text_element("staff-type", name)
+                .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+        }
         if let Some(value) = details.staff_lines {
             w.text_element("staff-lines", &value.to_string())
+                .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+        }
+        for tuning in &details.staff_tuning {
+            w.write_start(
+                ElementBuilder::new("staff-tuning").attr("line", &tuning.line.to_string()),
+            )
+            .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+            w.text_element(
+                "tuning-step",
+                super::helpers::step_to_string(&tuning.tuning_step),
+            )
+            .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+            if let Some(value) = tuning.tuning_alter {
+                w.text_element("tuning-alter", &value.to_string())
+                    .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+            }
+            w.text_element("tuning-octave", &tuning.tuning_octave.to_string())
+                .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+            w.end_element("staff-tuning")
                 .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
         }
         if let Some(value) = details.capo {

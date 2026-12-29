@@ -3026,8 +3026,16 @@ fn parse_notations(
                             reader, &e,
                         )?));
                     }
-                    "footnote" | "level" | "other-notation" => {
-                        reader.skip_element(&name)?;
+                    "other-notation" => {
+                        let mut other = parse_other_notation_attrs(reader, &e)?;
+                        other.value = reader.read_text(&name)?;
+                        content.push(NotationContent::OtherNotation(other));
+                    }
+                    "footnote" | "level" => {
+                        return Err(ParseError::other(
+                            format!("unsupported notations/{name}"),
+                            Some(reader.position()),
+                        ));
                     }
                     _ => {
                         reader.skip_element(&name)?;
@@ -3063,6 +3071,40 @@ fn parse_notations(
                             parse_non_arpeggiate_from_empty(&e, reader)?,
                         ));
                     }
+                    "other-notation" => content.push(NotationContent::OtherNotation(
+                        parse_other_notation_attrs(reader, &e)?,
+                    )),
+                    "glissando" | "slide" => {
+                        let kind = values::parse_start_stop(
+                            &reader.get_attr(e.attributes(), "type", &name)?,
+                            reader.position(),
+                        )?;
+                        let number = reader.get_optional_attr_as(e.attributes(), "number")?;
+                        let line_type = reader
+                            .get_optional_attr(e.attributes(), "line-type")?
+                            .map(|s| values::parse_line_type(&s, reader.position()))
+                            .transpose()?;
+                        let position = parse_position_attrs(&e, reader)?;
+                        if name == "glissando" {
+                            content.push(NotationContent::Glissando(
+                                crate::ir::notation::Glissando {
+                                    r#type: kind,
+                                    number,
+                                    line_type,
+                                    position,
+                                    text: None,
+                                },
+                            ));
+                        } else {
+                            content.push(NotationContent::Slide(crate::ir::notation::Slide {
+                                r#type: kind,
+                                number,
+                                line_type,
+                                position,
+                                text: None,
+                            }));
+                        }
+                    }
                     "accidental-mark" => {
                         content.push(NotationContent::AccidentalMark(
                             parse_accidental_mark_from_empty(&e, reader)?,
@@ -3086,6 +3128,35 @@ fn parse_notations(
         print_object,
         content,
         editorial: crate::ir::common::Editorial::default(),
+    })
+}
+
+fn parse_other_notation_attrs(
+    reader: &XmlReader<'_>,
+    start: &quick_xml::events::BytesStart<'_>,
+) -> Result<crate::ir::notation::OtherNotation, ParseError> {
+    let r#type = values::parse_start_stop_single(
+        &reader.get_attr(start.attributes(), "type", "other-notation")?,
+        reader.position(),
+    )?;
+    let number = reader.get_optional_attr_as(start.attributes(), "number")?;
+    let print_object = reader
+        .get_optional_attr(start.attributes(), "print-object")?
+        .map(|s| values::parse_yes_no(&s, reader.position()))
+        .transpose()?;
+    let placement = reader
+        .get_optional_attr(start.attributes(), "placement")?
+        .map(|s| values::parse_above_below(&s, reader.position()))
+        .transpose()?;
+    let mut print_style = parse_print_style_attrs(start, reader)?;
+    print_style.font = parse_font_attrs(start, reader)?;
+    Ok(crate::ir::notation::OtherNotation {
+        value: String::new(),
+        r#type,
+        number,
+        print_object,
+        print_style,
+        placement,
     })
 }
 
@@ -3927,6 +3998,14 @@ fn parse_technical(
             Event::Empty(e) => {
                 let name = element_name(&e);
                 match name.as_str() {
+                    "heel" | "toe" => {
+                        let value = parse_heel_toe_attrs(reader, &e)?;
+                        content.push(if name == "heel" {
+                            TechnicalElement::Heel(value)
+                        } else {
+                            TechnicalElement::Toe(value)
+                        });
+                    }
                     "up-bow" => {
                         content.push(TechnicalElement::UpBow(parse_empty_placement_from_empty(
                             &e, reader,
@@ -4947,8 +5026,15 @@ fn parse_heel_toe(
     reader: &mut XmlReader<'_>,
     start: &quick_xml::events::BytesStart<'_>,
 ) -> Result<crate::ir::notation::HeelToe, ParseError> {
-    use crate::ir::notation::HeelToe;
+    let value = parse_heel_toe_attrs(reader, start)?;
+    reader.skip_element(&element_name(start))?;
+    Ok(value)
+}
 
+fn parse_heel_toe_attrs(
+    reader: &XmlReader<'_>,
+    start: &quick_xml::events::BytesStart<'_>,
+) -> Result<crate::ir::notation::HeelToe, ParseError> {
     let substitution = reader
         .get_optional_attr(start.attributes(), "substitution")?
         .map(|s| values::parse_yes_no(&s, reader.position()))
@@ -4957,10 +5043,7 @@ fn parse_heel_toe(
         .get_optional_attr(start.attributes(), "placement")?
         .map(|s| values::parse_above_below(&s, reader.position()))
         .transpose()?;
-
-    reader.skip_element(&element_name(start))?;
-
-    Ok(HeelToe {
+    Ok(crate::ir::notation::HeelToe {
         substitution,
         placement,
     })
@@ -5598,19 +5681,94 @@ fn parse_staff_details(
                     "staff-lines" => details.staff_lines = Some(reader.read_text_as(&name)?),
                     "capo" => details.capo = Some(reader.read_text_as(&name)?),
                     "staff-size" => details.staff_size = Some(reader.read_text_as(&name)?),
-                    "staff-tuning" => {
-                        return Err(ParseError::other(
-                            "unsupported staff-details/staff-tuning",
-                            Some(reader.position()),
-                        ));
+                    "staff-tuning" => details.staff_tuning.push(parse_staff_tuning(reader, &e)?),
+                    "staff-type" => {
+                        use crate::ir::attributes::StaffType;
+                        let text = reader.read_text(&name)?;
+                        details.staff_type = Some(match text.trim() {
+                            "ossia" => StaffType::Ossia,
+                            "editorial" => StaffType::Editorial,
+                            "cue" => StaffType::Cue,
+                            "regular" => StaffType::Regular,
+                            "alternate" => StaffType::Alternate,
+                            _ => {
+                                return Err(ParseError::invalid_value(
+                                    "staff-type",
+                                    text,
+                                    reader.position(),
+                                ));
+                            }
+                        });
                     }
                     _ => reader.skip_element(&name)?,
                 }
+            }
+            Event::Empty(e) if element_name(&e) == "staff-tuning" => {
+                return Err(ParseError::missing_element(
+                    "tuning-step",
+                    "staff-tuning",
+                    reader.position(),
+                ));
             }
             Event::End(_) => return Ok(details),
             Event::Eof => {
                 return Err(ParseError::xml(
                     "unexpected EOF in staff-details",
+                    reader.position(),
+                ));
+            }
+            _ => {}
+        }
+    }
+}
+
+fn parse_staff_tuning(
+    reader: &mut XmlReader<'_>,
+    start: &quick_xml::events::BytesStart<'_>,
+) -> Result<crate::ir::attributes::StaffTuning, ParseError> {
+    let line = reader.get_attr_as(start.attributes(), "line", "staff-tuning")?;
+    let mut step = None;
+    let mut alter = None;
+    let mut octave = None;
+    loop {
+        match reader.next_event()? {
+            Event::Start(e) => {
+                let name = element_name(&e);
+                match name.as_str() {
+                    "tuning-step" => {
+                        step = Some(values::parse_step(
+                            &reader.read_text(&name)?,
+                            reader.position(),
+                        )?)
+                    }
+                    "tuning-alter" => alter = Some(reader.read_text_as(&name)?),
+                    "tuning-octave" => octave = Some(reader.read_text_as(&name)?),
+                    _ => reader.skip_element(&name)?,
+                }
+            }
+            Event::End(_) => {
+                return Ok(crate::ir::attributes::StaffTuning {
+                    line,
+                    tuning_step: step.ok_or_else(|| {
+                        ParseError::missing_element(
+                            "tuning-step",
+                            "staff-tuning",
+                            reader.position(),
+                        )
+                    })?,
+                    tuning_alter: alter,
+                    tuning_octave: octave.ok_or_else(|| {
+                        ParseError::missing_element(
+                            "tuning-octave",
+                            "staff-tuning",
+                            reader.position(),
+                        )
+                    })?,
+                });
+            }
+            Event::Eof => {
+                return Err(ParseError::xml(
+                    "unexpected EOF in staff-tuning",
                     reader.position(),
                 ));
             }
@@ -7254,3 +7412,6 @@ fn parse_lyric_language_from_empty(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod conversion_tests;

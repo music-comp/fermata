@@ -836,7 +836,10 @@ pub(crate) fn emit_score_part(w: &mut XmlWriter, sp: &ScorePart) -> Result<(), E
     Ok(())
 }
 
-fn style_attrs(mut elem: ElementBuilder, style: &crate::ir::common::PrintStyle) -> ElementBuilder {
+pub(super) fn style_attrs(
+    mut elem: ElementBuilder,
+    style: &crate::ir::common::PrintStyle,
+) -> ElementBuilder {
     elem = super::note::position_attrs(elem, &style.position);
     if let Some(ref color) = style.color {
         elem = elem.attr("color", color);
