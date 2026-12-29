@@ -472,7 +472,15 @@ fn emit_appearance(w: &mut XmlWriter, app: &Appearance) -> Result<(), EmitError>
     for dist in &app.distances {
         emit_distance(w, dist)?;
     }
-    // other-appearance elements not implemented (rarely used)
+    for other in &app.other_appearances {
+        let elem = ElementBuilder::new("other-appearance").attr("type", &other.r#type);
+        w.write_start(elem)
+            .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+        w.write_text(&other.value)
+            .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+        w.end_element("other-appearance")
+            .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+    }
 
     w.end_element("appearance")
         .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
@@ -615,9 +623,11 @@ fn emit_credit_content(w: &mut XmlWriter, content: &CreditContent) -> Result<(),
             w.text_element("credit-type", ct)
                 .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
         }
-        CreditContent::Link(_) | CreditContent::Bookmark(_) => {
-            // Links and bookmarks are rarely used in MusicXML credits
-            // Not implementing for now
+        CreditContent::Link(_) => {
+            return Err(EmitError::InvalidData("unsupported credit link".into()));
+        }
+        CreditContent::Bookmark(_) => {
+            return Err(EmitError::InvalidData("unsupported credit bookmark".into()));
         }
         CreditContent::CreditImage(ci) => {
             emit_credit_image(w, ci)?;

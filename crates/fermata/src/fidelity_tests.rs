@@ -684,3 +684,96 @@ fn test_parse_harmonic_distinguishes_string_and_sounding_pitch() {
         }
     }
 }
+
+#[test]
+fn test_parse_lyric_self_closing_keeps_attributes() {
+    let attrs = r#"number="4" name="verse four" placement="above""#;
+    let s = note(&format!("<lyric {attrs}/>"));
+    let MusicDataElement::Note(n) = &s.parts[0].measures[0].content[0] else {
+        panic!("missing note")
+    };
+    assert_eq!(n.lyrics.len(), 1);
+    assert_eq!(n.lyrics[0].name.as_deref(), Some("verse four"));
+    assert_eq!(s, note(&format!("<lyric {attrs}></lyric>")));
+}
+
+#[test]
+fn test_emit_appearance_retains_custom_values_in_order() {
+    let entries = r#"<other-appearance type="A &amp; B">left &lt; right</other-appearance><other-appearance type="spacing">wide</other-appearance><other-appearance type="blank"/>"#;
+    let s = score(
+        &format!("<defaults><appearance>{entries}</appearance></defaults>"),
+        "",
+        "<note><rest/><duration>1</duration></note>",
+    );
+    let xml = emit(&s).unwrap();
+    assert!(
+        xml.contains(r#"<other-appearance type="A &amp; B">left &lt; right</other-appearance>"#),
+        "{xml}"
+    );
+    assert!(xml.contains(r#"<other-appearance type="spacing">wide</other-appearance>"#));
+    assert!(xml.contains(r#"<other-appearance type="blank">"#));
+    assert_eq!(parse(&xml).unwrap().defaults, s.defaults);
+}
+
+#[test]
+fn test_parse_credit_unsupported_references_report_position() {
+    for (name, attr) in [
+        (
+            "link",
+            r##"xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#target""##,
+        ),
+        ("bookmark", r#"id="target""#),
+    ] {
+        for prefix in ["", "m:"] {
+            for end in ["/>".to_owned(), format!("></{prefix}{name}>")] {
+                let xml = format!(
+                    r#"<score-partwise version="4.0"><credit xmlns:m="urn:musicxml"><{prefix}{name} {attr}{end}<credit-words>Title</credit-words></credit><part-list><score-part id="P1"><part-name>Flute</part-name></score-part></part-list><part id="P1"><measure number="1"/></part></score-partwise>"#
+                );
+                let err = parse(&xml).unwrap_err();
+                assert!(
+                    err.position()
+                        .is_some_and(|pos| pos >= xml.find(attr).unwrap()),
+                    "{err}"
+                );
+                assert!(
+                    err.to_string().contains(name) && err.to_string().contains("credit"),
+                    "{err}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn test_emit_credit_unsupported_references_report_variant() {
+    use crate::ir::score::{Bookmark, CreditContent, Link};
+    use crate::musicxml::EmitError;
+    let link = CreditContent::Link(Link {
+        href: "#target".into(),
+        r#type: None,
+        role: None,
+        title: None,
+        show: None,
+        actuate: None,
+        name: None,
+        element: None,
+        position: None,
+    });
+    let bookmark = CreditContent::Bookmark(Bookmark {
+        id: "target".into(),
+        name: None,
+        element: None,
+        position: None,
+    });
+    for (name, item) in [("link", link), ("bookmark", bookmark)] {
+        let mut s = score(
+            "<credit><credit-words>Title</credit-words></credit>",
+            "",
+            "<note><rest/><duration>1</duration></note>",
+        );
+        s.credits[0].content.insert(0, item);
+        assert!(
+            matches!(emit(&s),Err(EmitError::InvalidData(message)) if message.contains("credit") && message.contains(name))
+        );
+    }
+}

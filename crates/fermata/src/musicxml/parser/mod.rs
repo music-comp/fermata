@@ -1149,6 +1149,7 @@ fn parse_note(
                     "tie" => {
                         ties.push(parse_tie_from_empty(&e, reader)?);
                     }
+                    "lyric" => lyrics.push(parse_lyric_from_empty(&e, reader)?),
                     "dot" => {
                         dots.push(parse_dot_from_empty(&e, reader)?);
                     }
@@ -6249,7 +6250,6 @@ fn parse_lyric(
 }
 
 /// Parse a lyric element from an empty element (rare but possible).
-#[allow(dead_code)]
 fn parse_lyric_from_empty(
     start: &quick_xml::events::BytesStart<'_>,
     reader: &XmlReader<'_>,
@@ -6677,6 +6677,14 @@ fn parse_credit(
     loop {
         let event = reader.next_event()?;
         match event {
+            Event::Start(e) | Event::Empty(e)
+                if matches!(e.local_name().as_ref(), b"link" | b"bookmark") =>
+            {
+                return Err(ParseError::other(
+                    format!("unsupported credit {}", element_name(&e)),
+                    Some(reader.position()),
+                ));
+            }
             Event::Start(e) => {
                 let name = element_name(&e);
                 match name.as_str() {
@@ -6695,9 +6703,6 @@ fn parse_credit(
                     "credit-image" => {
                         let img = parse_credit_image(reader, &e)?;
                         content.push(CreditContent::CreditImage(img));
-                    }
-                    "link" | "bookmark" => {
-                        reader.skip_element(&name)?;
                     }
                     _ => {
                         reader.skip_element(&name)?;
@@ -7389,6 +7394,13 @@ fn parse_appearance(reader: &mut XmlReader<'_>) -> Result<Appearance, ParseError
                         reader.skip_element(&name)?;
                     }
                 }
+            }
+            Event::Empty(e) if e.local_name().as_ref() == b"other-appearance" => {
+                let r#type = reader.get_attr(e.attributes(), "type", "other-appearance")?;
+                other_appearances.push(OtherAppearance {
+                    r#type,
+                    value: String::new(),
+                });
             }
             Event::End(_) => break,
             Event::Eof => {
