@@ -1,0 +1,5 @@
+# Runtime/CLI close — 2026.12.28
+
+Primary authored source; CDC independently reviewed 1b9b37f then final 7a8097c, including 10cfc9b and 28b9e76. Initial runtime source preceded the formal slice packet after accepted synthesis; the record preserves that chronology. All R001–R005 done with [actual independent evidence](cdc-verification.md). RUN-01–10 accepted. Editable source is verified before writing; structural inspection remains available. Recoverable errors preserve session state, successful scores replace active state, boundaries are checked and stdout-only BrokenPipe is handled without swallowing file errors.
+
+Final native/strict docs/MSRV/package/public-process evidence belongs to [Slice05](../slice05-composed-coverage/cdc-verification.md). No source-author run is relabelled as CDC, and no interactive host appearance or full import conformance is claimed. Bubble-up: Arc A003 may close; no runtime repair remains assigned. Release version/notes/tag stay Arc03. Retrospective complete below its own record.

@@ -1,0 +1,11 @@
+{
+  "source": "7a8097c9be1e48b2159170f2ab14b90e53fee6d3",
+  "root_count": 42,
+  "root_ids_unique": true,
+  "root_set_matches_diagnosis": true,
+  "package_files": 97,
+  "package_sha256": "486233ca6824150f133216fd5bc6ed784ccf88adca042c5509aee96f2c190732",
+  "package_readme_licenses_exact": true,
+  "mit_notice_matches_original_LICENSE": true,
+  "new_import_source_and_tests_packaged": true
+}

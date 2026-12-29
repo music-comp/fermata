@@ -10,3 +10,14 @@ L006 also lacks explicit # Panics documentation for changed legacy infallible du
 ## Iteration 01 review — abd4d94
 
 Independent immutable archive /private/tmp/fermata-cdc-A1.bw11hil_; all features passed 4,038 library/60 doctests,18 ignored. Original exact witness now58..60; # Panics/fallible links fixed. Actual contextual traversal replaces whole-tree diagnostic matching. One remaining L005 witness is a supported tuplet with second invalid note: `(score (part :piano (measure (tuplet 3:2 (note c4 :8) (note z4 :8)))))` reports29..67, expected60..62. Context currently ends at tuplet's outer event. Return for narrow iteration02; L006 documentation issue resolved, no further source finding in this scoped pass. Unchanged L001–L004 evidence remains valid by inspected delta; final slice gates/closure pending.
+
+
+## Iteration 02 acceptance — a030186, 2026.12.28
+
+CDC inspected the final three-file delta in lang/{tuplet,measure,fidelity_tests}.rs and independently reran the all-feature suite on immutable /private/tmp/fermata-cdc-A2.qd0__4t8: 4,039 library tests and 60 doctests passed, 18 ignored. Production Clippy with warnings denied passed. Actual tuplet child context follows the consumed ratio position; the exact 60..62 witness and Unicode/ignored-node controls now pass through parse/check/compile. L001–L004 are retained from reviewed unchanged code; L005 and wrapper documentation are resolved. Applicable review rules: AP-06/AP-09, ID-13/ID-28, EH-01–04 and API compatibility.
+
+All 16 A roots are accepted within this slice. Primary independently integrated A at 94253fe, verified byte-identical lang/ir/lib/span inputs and reran 23 focused tests; that is primary composition evidence, not a CDC rerun on the integrated checkout. Strict integrated all-target lint/docs and the 95% floor remain Slice05 obligations. A's isolated coverage is below that floor and is not waived.
+
+### Verification provenance correction
+
+Some earlier archived-candidate checks reused the CDC-owned runtime target across distinct source archives. The original wording “own target” does not mean unique to each archive. A later B correction attempt returned E0432 despite exports present in its archive; this exposed an avoidable verification isolation risk. Reuse is a suspected explanation, not a proven cause. Preserve earlier passing observations with that limitation; do not use them as final composition proof. Primary's independent A source identity/focused checks corroborate this scoped acceptance. Subsequent final B and composition checks use a fresh target per exact snapshot. No source defect was waived because of a build-cache theory.

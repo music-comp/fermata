@@ -1,0 +1,64 @@
+[
+  {
+    "name": "help",
+    "args": [
+      "make",
+      "help"
+    ],
+    "returncode": 0,
+    "seconds": 0.13
+  },
+  {
+    "name": "test",
+    "args": [
+      "make",
+      "test"
+    ],
+    "returncode": 0,
+    "seconds": 52.08
+  },
+  {
+    "name": "lint",
+    "args": [
+      "make",
+      "lint"
+    ],
+    "returncode": 0,
+    "seconds": 24.08
+  },
+  {
+    "name": "docs",
+    "args": [
+      "cargo",
+      "doc",
+      "--locked",
+      "--workspace",
+      "--no-deps",
+      "--all-features"
+    ],
+    "returncode": 0,
+    "seconds": 1.29
+  },
+  {
+    "name": "build",
+    "args": [
+      "cargo",
+      "build",
+      "--locked",
+      "--workspace",
+      "--all-features"
+    ],
+    "returncode": 0,
+    "seconds": 0.11
+  },
+  {
+    "name": "smoke",
+    "args": [
+      "python3",
+      "/Users/oubiwann/lab/music-comp/fermata/.worktrees/planning/project03-library-hardening/arc02-remediation/slice05-composed-coverage/artifacts/reproducers/public-smoke.py",
+      "/private/tmp/fermata-cdc-composed.tqmp2p76/target/debug/fermata"
+    ],
+    "returncode": 0,
+    "seconds": 1.55
+  }
+]

@@ -1,0 +1,40 @@
+Exact source 7a8097c9be1e48b2159170f2ab14b90e53fee6d3
+Fresh git-archive snapshot /private/tmp/fermata-cdc-composed.tqmp2p76
+All listed checks exited zero. Commands and limits: ../cdc-verification.md
+
+## test
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 48.99s
+test result: ok. 4078 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.67s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 62 passed; 0 failed; 16 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+## coverage
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 27.85s
+test result: ok. 4079 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+TOTAL                                    101860              7776    92.37%        6567               651    90.09%       71119              3206    95.49%           0                 0         -
+
+## msrv185
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 15.02s
+
+## msrv187
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 27.70s
+
+## package
+    Packaged 97 files, 3.4MiB (455.0KiB compressed)
+   Verifying fermata v0.2.0 (/private/tmp/fermata-cdc-composed.tqmp2p76/crates/fermata)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 7.82s
+
+## smoke
+fermata 0.2.0
+14 show JSON topic controls passed
+README scale, XML structure, editable round trip and structural inspection passed
+Triplet timing, eight invalid language checks and four invalid/lossy XML cases passed
+
+## lint
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 23.38s
+
+## docs
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.26s

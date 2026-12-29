@@ -1,0 +1,7 @@
+# Remediation arc close — 2026.12.28
+
+Arc02 accepted at source 7a8097c9be1e48b2159170f2ab14b90e53fee6d3 after one bounded a428412 diagnosis. All A001–A006 done. Five slices preserve opening criteria, real source chronology and independent review; A used two narrow refinements, B one, tooling one. Primary authored runtime/tooling/import/metadata and integration, reviewed independently by CDC. Luna A/B authored separated library populations; CDC actual reviews and primary integration checks are attributed. No fake reviewer/acceptance signature or new full-audit claim.
+
+All 42 accepted roots reconcile with exact source/test groups. A/B foundations integrated once; owned source comparisons match reviewed candidates. B metadata deferral explicitly reentered and closed in Slice05. Final [composition review](slice05-composed-coverage/cdc-verification.md) independently reproduces native tests/lint, strict docs, actual 95.49% line floor, installed feature/MSRVs, real offline package and public process smoke. Original failed attempts/earlier observations remain in owning records. Historical Project01/02 acceptance is not upgraded.
+
+The project has met repair and coverage criteria P003/P004. Arc03's prospective local 0.3.0 packet can now execute: version coherent source, real package, draft notes and local tag after independent green. No external publication, main merge or remote tag push authorized. Operator project acceptance remains explicit at final project closure. CDC retrospective complete; actual source version here is still 0.2.0.
