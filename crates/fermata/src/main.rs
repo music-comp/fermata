@@ -33,7 +33,16 @@ use fermata::musicxml::{emit, parse};
 use fermata::repl::Repl;
 use fermata::sexpr::{ToSexpr, print_sexpr};
 
+mod import;
 mod show;
+
+#[derive(Clone, Copy, ValueEnum)]
+enum ImportFormat {
+    /// Editable Fermata notation for scores that round-trip without loss.
+    Fermata,
+    /// Structural IR dump for inspection, outside the compiler grammar.
+    Structural,
+}
 
 /// An S-expression DSL for music notation
 #[derive(Parser)]
@@ -78,6 +87,9 @@ enum Commands {
 
     /// Import MusicXML and convert to Fermata Lisp
     Import {
+        /// Output representation
+        #[arg(long, value_enum, default_value = "fermata")]
+        format: ImportFormat,
         /// Input MusicXML file (use '-' for stdin)
         #[arg(value_name = "FILE")]
         file: Option<String>,
@@ -186,9 +198,11 @@ fn main() -> ExitCode {
             target,
         }) => cmd_compile(file.as_deref(), output.as_deref(), target, use_colors),
         Some(Commands::Check { file }) => cmd_check(file.as_deref(), use_colors),
-        Some(Commands::Import { file, output }) => {
-            cmd_import(file.as_deref(), output.as_deref(), use_colors)
-        }
+        Some(Commands::Import {
+            file,
+            output,
+            format,
+        }) => cmd_import(file.as_deref(), output.as_deref(), format, use_colors),
         Some(Commands::Show { topic, format }) => show::run(topic, format, use_colors),
         Some(Commands::Repl) | None => {
             // Launch the interactive REPL (default when no command given)
@@ -313,7 +327,12 @@ fn cmd_check(file: Option<&str>, use_colors: bool) -> ExitCode {
 }
 
 /// Import command - convert MusicXML to Fermata Lisp
-fn cmd_import(file: Option<&str>, output: Option<&str>, use_colors: bool) -> ExitCode {
+fn cmd_import(
+    file: Option<&str>,
+    output: Option<&str>,
+    format: ImportFormat,
+    use_colors: bool,
+) -> ExitCode {
     // Default to stdin if no file specified
     let input_path = file.unwrap_or("-");
 
@@ -335,11 +354,20 @@ fn cmd_import(file: Option<&str>, output: Option<&str>, use_colors: bool) -> Exi
         }
     };
 
-    // Convert to S-expression
-    let sexpr = score.to_sexpr();
-
-    // Print to string
-    let output_content = print_sexpr(&sexpr);
+    let output_content = match format {
+        ImportFormat::Structural => print_sexpr(&score.to_sexpr()),
+        ImportFormat::Fermata => match import::editable(&score, &xml) {
+            Ok(source) => source,
+            Err(reason) => {
+                print_error(
+                    "Cannot import as editable Fermata",
+                    &format!("{reason}. Use --format structural to inspect the parsed score."),
+                    use_colors,
+                );
+                return ExitCode::FAILURE;
+            }
+        },
+    };
 
     // Write output
     output_status(write_output(output, &output_content), use_colors)

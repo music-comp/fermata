@@ -23,9 +23,9 @@ Fermata is a Lisp-like domain-specific language for describing musical notation.
   :composer "Anonymous"
   (part :id "P1" :name "Piano"
     (measure
-      :time (4 4)
-      :clef :treble
-      :key 0
+      (time 4 4)
+      (clef :treble)
+      (key c :major)
       (note C4 :q)
       (note D4 :q)
       (note E4 :q)
@@ -112,10 +112,27 @@ cat score.fm | fermata compile > score.musicxml
 cat score.musicxml | fermata import > score.fm
 ```
 
+### Editable MusicXML import
+
+By default, `fermata import` produces editable notation for a conservative
+subset of partwise scores. Start with a score exported by Fermata. Supported
+forms include named parts, title and composer, measures with traditional keys,
+simple meters and common clefs, pitched notes, rests, chords and simple tuplets.
+The importer recompiles the notation and compares the XML before writing.
+It allows indentation, XML prologue and empty-tag differences, and exact
+changes of divisions per quarter note. It can reject equivalent scores with
+different attributes, metadata, layout or ordering. A rejected conversion
+leaves the requested output file untouched.
+
+To inspect the parsed IR using the previous structural format, run
+`fermata import --format structural score.musicxml`. This dump uses a
+separate S-expression grammar. Keep the original XML for any information
+outside the parser's supported subset.
+
 ### As a Library
 
 ```rust,ignore
-use fermata::{parse, compile, CompileOptions, Target};
+use fermata::{parse, compile, CompileOptions};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Parse Fermata source to AST
