@@ -12,4 +12,4 @@ Status: closed. Produce one bounded diagnosis of Fermata at `a428412`, covering 
 
 2026.12.28 · v1.0 · Opened one bounded diagnosis with separate A/B populations and oversight runtime/package coverage. Repairs await diagnosis acceptance and detailed planning.
 
-2026.12.28 · v1.1 · Independent oversight accepted bounded diagnosis;42 roots and exact limits bubble to Arc02. See closing-report.md and cdc-retrospective.md.
+2026.12.28 · v1.1 · Independent oversight accepted bounded diagnosis; 42 roots and exact limits bubble to Arc02. See closing-report.md and cdc-retrospective.md.

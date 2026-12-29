@@ -1,6 +1,6 @@
 # Project ledger
 
-All criteria are open. Child completion does not establish project composition. Every final disposition requires evidence; done requires independently reproduced evidence and explicit Operator project acceptance.
+Criteria below record their actual current status. Child completion does not establish project composition. Every final disposition requires evidence; done requires independently reproduced evidence and explicit Operator project acceptance.
 
 | ID | Criterion | Verify | Significance | Origin | Status | Evidence | Notes |
 |---|---|---|---|---|---|---|---|
