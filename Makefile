@@ -238,7 +238,10 @@ check-all: common-checks coverage
 ensure-binstall:
 	@command -v cargo-binstall >/dev/null 2>&1 || { \
 		echo "$(YELLOW)→ Installing cargo-binstall...$(RESET)"; \
-		curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh | bash; \
+		script=$$(mktemp) || exit 1; \
+		trap 'rm -f "$$script"' EXIT; \
+		curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh > "$$script" || exit 1; \
+		bash "$$script"; \
 	}
 
 .PHONY: check-deps
