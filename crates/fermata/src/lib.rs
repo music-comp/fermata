@@ -268,3 +268,6 @@ mod tests {
         assert_eq!(Target::default(), Target::MusicXml);
     }
 }
+
+#[cfg(test)]
+mod fidelity_tests;

@@ -996,6 +996,7 @@ impl FromSexpr for Ending {
 impl ToSexpr for Barline {
     fn to_sexpr(&self) -> Sexpr {
         let mut builder = ListBuilder::new("barline")
+            .with_editorial(&self.editorial)
             .kwarg_opt("location", &self.location)
             .kwarg_opt("bar-style", &self.bar_style);
 
@@ -1030,7 +1031,7 @@ impl FromSexpr for Barline {
         Ok(Barline {
             location: optional_kwarg(list, "location")?,
             bar_style: optional_kwarg(list, "bar-style")?,
-            editorial: Editorial::default(),
+            editorial: optional_kwarg::<Editorial>(list, "editorial")?.unwrap_or_default(),
             wavy_line: optional_kwarg(list, "wavy-line")?,
             segno: optional_kwarg(list, "segno")?,
             coda: optional_kwarg(list, "coda")?,
@@ -1047,7 +1048,7 @@ impl FromSexpr for Barline {
 
 impl ToSexpr for Attributes {
     fn to_sexpr(&self) -> Sexpr {
-        let mut builder = ListBuilder::new("attributes");
+        let mut builder = ListBuilder::new("attributes").with_editorial(&self.editorial);
 
         // Divisions
         if let Some(ref div) = self.divisions {
@@ -1103,7 +1104,7 @@ impl FromSexpr for Attributes {
         expect_head(list, "attributes")?;
 
         Ok(Attributes {
-            editorial: Editorial::default(),
+            editorial: optional_kwarg::<Editorial>(list, "editorial")?.unwrap_or_default(),
             divisions: optional_kwarg(list, "divisions")?,
             keys: optional_kwarg::<Vec<Key>>(list, "keys")?.unwrap_or_default(),
             times: optional_kwarg::<Vec<Time>>(list, "times")?.unwrap_or_default(),

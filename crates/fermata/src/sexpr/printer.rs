@@ -3,11 +3,12 @@
 //! This module provides functions to convert IR types to formatted
 //! S-expression strings.
 
+use super::{ToSexpr, print_sexpr};
 use crate::ir::{
     Barline, Measure,
     attributes::{
         Attributes, BarStyle, Cancel, Clef, ClefSign, Ending, GroupSymbolValue, Key, KeyContent,
-        Mode, Repeat, StaffDetails, Time, TimeContent, TimeSymbol, Transpose,
+        Mode, Repeat, Time, TimeContent, TimeSymbol, Transpose,
     },
     beam::{Beam, BeamValue, Fan, Notehead, NoteheadValue, Stem, StemValue},
     common::{
@@ -35,7 +36,7 @@ use crate::ir::{
         VirtualInstrument,
     },
     pitch::{Pitch, Step, Unpitched},
-    score::{Credit, Defaults, ScorePartwise, Work},
+    score::{ScorePartwise, Work},
     voice::{Backup, Forward},
 };
 
@@ -57,6 +58,15 @@ pub fn print_score(score: &ScorePartwise, options: &PrintOptions) -> String {
         out.push_str(&print_work(work, 1, options));
     }
 
+    for (field, value) in [
+        ("movement-number", &score.movement_number),
+        ("movement-title", &score.movement_title),
+    ] {
+        if let Some(text) = value {
+            out.push_str(&format!(" :{field} \"{}\"", escape_string(text)));
+        }
+    }
+
     // Identification
     if let Some(ref identification) = score.identification {
         out.push_str(&newline_indent(1, options));
@@ -66,13 +76,13 @@ pub fn print_score(score: &ScorePartwise, options: &PrintOptions) -> String {
     // Defaults
     if let Some(ref defaults) = score.defaults {
         out.push_str(&newline_indent(1, options));
-        out.push_str(&print_defaults(defaults, 1, options));
+        out.push_str(&print_sexpr(&defaults.to_sexpr()));
     }
 
     // Credits
     for credit in &score.credits {
         out.push_str(&newline_indent(1, options));
-        out.push_str(&print_credit(credit, 1, options));
+        out.push_str(&print_sexpr(&credit.to_sexpr()));
     }
 
     // Part list
@@ -278,34 +288,6 @@ fn print_miscellaneous_field(field: &MiscellaneousField) -> String {
     )
 }
 
-fn print_defaults(defaults: &Defaults, level: usize, options: &PrintOptions) -> String {
-    let ind = indent(level, options);
-    let mut out = format!("{}(defaults", ind);
-
-    if let Some(ref scaling) = defaults.scaling {
-        out.push_str(&format!(
-            " :scaling (scaling :millimeters {} :tenths {})",
-            format_float(scaling.millimeters),
-            format_float(scaling.tenths)
-        ));
-    }
-
-    out.push(')');
-    out
-}
-
-fn print_credit(credit: &Credit, level: usize, options: &PrintOptions) -> String {
-    let ind = indent(level, options);
-    let mut out = format!("{}(credit", ind);
-
-    if let Some(page) = credit.page {
-        out.push_str(&format!(" :page {}", page));
-    }
-
-    out.push(')');
-    out
-}
-
 // === Part List Printers ===
 
 fn print_part_list(part_list: &PartList, level: usize, options: &PrintOptions) -> String {
@@ -332,6 +314,11 @@ fn print_score_part(sp: &ScorePart, level: usize, options: &PrintOptions) -> Str
     let ind = indent(level, options);
     let mut out = format!("{}(score-part :id \"{}\"", ind, escape_string(&sp.id));
 
+    if let Some(id) = &sp.identification {
+        out.push_str(&newline_indent(level + 1, options));
+        out.push_str(&print_identification(id, level + 1, options));
+    }
+
     // Part name
     out.push_str(&newline_indent(level + 1, options));
     out.push_str(&format!(
@@ -341,7 +328,12 @@ fn print_score_part(sp: &ScorePart, level: usize, options: &PrintOptions) -> Str
 
     if let Some(ref pnd) = sp.part_name_display {
         out.push_str(&newline_indent(level + 1, options));
-        out.push_str(&print_name_display(pnd, level + 1, options));
+        out.push_str(&print_name_display(
+            "part-name-display",
+            pnd,
+            level + 1,
+            options,
+        ));
     }
 
     if let Some(ref abbr) = sp.part_abbreviation {
@@ -350,6 +342,20 @@ fn print_score_part(sp: &ScorePart, level: usize, options: &PrintOptions) -> Str
             "(part-abbreviation \"{}\")",
             escape_string(&abbr.value)
         ));
+    }
+
+    if let Some(display) = &sp.part_abbreviation_display {
+        out.push_str(&newline_indent(level + 1, options));
+        out.push_str(&print_name_display(
+            "part-abbreviation-display",
+            display,
+            level + 1,
+            options,
+        ));
+    }
+    for group in &sp.group {
+        out.push_str(&newline_indent(level + 1, options));
+        out.push_str(&format!("(group \"{}\")", escape_string(group)));
     }
 
     // Score instruments
@@ -374,14 +380,23 @@ fn print_score_part(sp: &ScorePart, level: usize, options: &PrintOptions) -> Str
     out
 }
 
-fn print_name_display(pnd: &NameDisplay, level: usize, options: &PrintOptions) -> String {
+fn print_name_display(
+    tag: &str,
+    pnd: &NameDisplay,
+    level: usize,
+    options: &PrintOptions,
+) -> String {
     let ind = indent(level, options);
-    let mut out = format!("{}(part-name-display", ind);
+    let mut out = format!("{ind}({tag}");
 
     if let Some(ref print_object) = pnd.print_object {
         out.push_str(&format!(" :print-object {}", print_yes_no(*print_object)));
     }
 
+    for item in &pnd.content {
+        out.push(' ');
+        out.push_str(&print_sexpr(&item.to_sexpr()));
+    }
     out.push(')');
     out
 }
@@ -450,6 +465,7 @@ fn print_midi_device(md: &MidiDevice) -> String {
         out.push_str(&format!(" :port {}", port));
     }
 
+    out.push_str(&format!(" :value \"{}\"", escape_string(&md.value)));
     out.push(')');
     out
 }
@@ -497,6 +513,7 @@ fn print_midi_instrument(mi: &MidiInstrument, level: usize, options: &PrintOptio
 fn print_part_group(pg: &PartGroup, level: usize, options: &PrintOptions) -> String {
     let ind = indent(level, options);
     let mut out = format!("{}(part-group", ind);
+    append_editorial(&mut out, &pg.editorial);
 
     out.push_str(&format!(" :type {}", print_start_stop(pg.r#type)));
     if let Some(ref number) = pg.number {
@@ -575,8 +592,11 @@ fn print_measure(measure: &Measure, level: usize, options: &PrintOptions) -> Str
         out.push_str(&format!(" :width {}", format_float(width)));
     }
 
-    if measure.implicit == Some(YesNo::Yes) {
-        out.push_str(" :implicit #t");
+    if let Some(implicit) = measure.implicit {
+        out.push_str(&format!(" :implicit {}", print_yes_no(implicit)));
+    }
+    if let Some(flag) = measure.non_controlling {
+        out.push_str(&format!(" :non-controlling {}", print_yes_no(flag)));
     }
 
     for content in &measure.content {
@@ -605,9 +625,38 @@ fn print_music_data_element(
 
 // === Note Printers ===
 
+fn append_editorial(out: &mut String, value: &crate::ir::Editorial) {
+    if value.footnote.is_some() || value.level.is_some() {
+        out.push_str(&format!(" :editorial {}", print_sexpr(&value.to_sexpr())));
+    }
+}
+
+fn append_optional<T: ToSexpr>(out: &mut String, key: &str, value: &Option<T>) {
+    if let Some(value) = value {
+        out.push_str(&format!(" :{key} {}", print_sexpr(&value.to_sexpr())));
+    }
+}
+
 fn print_note(note: &Note, level: usize, options: &PrintOptions) -> String {
     let ind = indent(level, options);
     let mut out = format!("{}(note", ind);
+
+    if note.position != Default::default() {
+        out.push_str(&format!(
+            " :position {}",
+            print_sexpr(&note.position.to_sexpr())
+        ));
+    }
+    append_optional(&mut out, "dynamics", &note.dynamics);
+    append_optional(&mut out, "end-dynamics", &note.end_dynamics);
+    append_optional(&mut out, "attack", &note.attack);
+    append_optional(&mut out, "release", &note.release);
+    append_optional(&mut out, "pizzicato", &note.pizzicato);
+    append_optional(&mut out, "print-object", &note.print_object);
+    for instrument in &note.instrument {
+        out.push(' ');
+        out.push_str(&print_sexpr(&instrument.to_sexpr()));
+    }
 
     // Content (pitch/rest/unpitched, chord flag, duration/grace)
     match &note.content {
@@ -906,6 +955,7 @@ fn print_beam(beam: &Beam) -> String {
 fn print_attributes(attrs: &Attributes, level: usize, options: &PrintOptions) -> String {
     let ind = indent(level, options);
     let mut out = format!("{}(attributes", ind);
+    append_editorial(&mut out, &attrs.editorial);
 
     if let Some(divisions) = attrs.divisions {
         out.push_str(&format!(" :divisions {}", divisions));
@@ -930,14 +980,23 @@ fn print_attributes(attrs: &Attributes, level: usize, options: &PrintOptions) ->
         out.push_str(&print_clef(clef, level + 1, options));
     }
 
+    if let Some(symbol) = &attrs.part_symbol {
+        out.push_str(&newline_indent(level + 1, options));
+        out.push_str(&print_sexpr(&symbol.to_sexpr()));
+    }
     for staff_details in &attrs.staff_details {
         out.push_str(&newline_indent(level + 1, options));
-        out.push_str(&print_staff_details(staff_details, level + 1, options));
+        out.push_str(&print_sexpr(&staff_details.to_sexpr()));
     }
 
     for transpose in &attrs.transpose {
         out.push_str(&newline_indent(level + 1, options));
         out.push_str(&print_transpose(transpose, level + 1, options));
+    }
+
+    for style in &attrs.measure_styles {
+        out.push_str(&newline_indent(level + 1, options));
+        out.push_str(&print_sexpr(&style.to_sexpr()));
     }
 
     if let Some(ref instruments) = attrs.instruments {
@@ -1056,22 +1115,6 @@ fn print_clef(clef: &Clef, level: usize, options: &PrintOptions) -> String {
     out
 }
 
-fn print_staff_details(sd: &StaffDetails, level: usize, options: &PrintOptions) -> String {
-    let ind = indent(level, options);
-    let mut out = format!("{}(staff-details", ind);
-
-    if let Some(number) = sd.number {
-        out.push_str(&format!(" :number {}", number));
-    }
-
-    if let Some(staff_lines) = sd.staff_lines {
-        out.push_str(&format!(" :staff-lines {}", staff_lines));
-    }
-
-    out.push(')');
-    out
-}
-
 fn print_transpose(transpose: &Transpose, level: usize, options: &PrintOptions) -> String {
     let ind = indent(level, options);
     let mut out = format!("{}(transpose", ind);
@@ -1162,7 +1205,7 @@ fn print_direction_type(dt: &DirectionType, level: usize, options: &PrintOptions
                 escape_string(&other.value)
             )
         }
-        _ => format!("{}(direction-type)", ind),
+        other => format!("{ind}{}", print_sexpr(&other.to_sexpr())),
     }
 }
 
@@ -1282,7 +1325,11 @@ fn print_pedal(pedal: &Pedal, level: usize, options: &PrintOptions) -> String {
 fn print_notations(notations: &Notations, level: usize, options: &PrintOptions) -> String {
     let ind = indent(level, options);
     let mut out = format!("{}(notations", ind);
+    append_editorial(&mut out, &notations.editorial);
 
+    if let Some(flag) = notations.print_object {
+        out.push_str(&format!(" :print-object {}", print_yes_no(flag)));
+    }
     for content in &notations.content {
         out.push_str(&newline_indent(level + 1, options));
         out.push_str(&print_notation_content(content, level + 1, options));
@@ -1779,6 +1826,7 @@ fn print_other_notation(other: &OtherNotation, level: usize, options: &PrintOpti
 fn print_barline(barline: &Barline, level: usize, options: &PrintOptions) -> String {
     let ind = indent(level, options);
     let mut out = format!("{}(barline", ind);
+    append_editorial(&mut out, &barline.editorial);
 
     if let Some(ref location) = barline.location {
         out.push_str(&format!(
@@ -1846,12 +1894,16 @@ fn print_ending(ending: &Ending, level: usize, options: &PrintOptions) -> String
 
 fn print_backup(backup: &Backup, level: usize, options: &PrintOptions) -> String {
     let ind = indent(level, options);
-    format!("{}(backup :duration {})", ind, backup.duration)
+    let mut out = format!("{}(backup :duration {}", ind, backup.duration);
+    append_editorial(&mut out, &backup.editorial);
+    out.push(')');
+    out
 }
 
 fn print_forward(forward: &Forward, level: usize, options: &PrintOptions) -> String {
     let ind = indent(level, options);
     let mut out = format!("{}(forward :duration {}", ind, forward.duration);
+    append_editorial(&mut out, &forward.editorial);
 
     if let Some(ref voice) = forward.voice {
         out.push_str(&format!(" :voice \"{}\"", escape_string(voice)));

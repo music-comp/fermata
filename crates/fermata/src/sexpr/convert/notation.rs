@@ -2678,8 +2678,9 @@ impl FromSexpr for NotationContent {
 
 impl ToSexpr for Notations {
     fn to_sexpr(&self) -> Sexpr {
-        let mut builder =
-            ListBuilder::new("notations").kwarg_opt("print-object", &self.print_object);
+        let mut builder = ListBuilder::new("notations")
+            .with_editorial(&self.editorial)
+            .kwarg_opt("print-object", &self.print_object);
 
         if !self.content.is_empty() {
             builder = builder.kwarg_list("content", &self.content);
@@ -2702,7 +2703,7 @@ impl FromSexpr for Notations {
         Ok(Notations {
             print_object: optional_kwarg(list, "print-object")?,
             content: optional_kwarg::<Vec<NotationContent>>(list, "content")?.unwrap_or_default(),
-            editorial: Editorial::default(),
+            editorial: optional_kwarg::<Editorial>(list, "editorial")?.unwrap_or_default(),
         })
     }
 }

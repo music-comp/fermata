@@ -271,7 +271,11 @@ impl Default for PrintOptions {
 
 /// Print an IR score as an S-expression string.
 ///
-/// This uses default formatting options (2-space indent, 80 char width).
+/// This formatted view starts with `score-partwise`. The separate
+/// [`ToSexpr`] representation used by the CLI's structural import starts with
+/// `score` and has its own field grammar. Both are for inspecting the IR.
+/// Use `fermata import` for editable source and keep the original XML for
+/// fields outside the supported subset.
 ///
 /// # Arguments
 ///
@@ -283,11 +287,10 @@ impl Default for PrintOptions {
 ///
 /// # Examples
 ///
-/// ```ignore
-/// use fermata::ir::{ScorePartwise, PartList, Part};
+/// ```
 /// use fermata::sexpr::print_score;
 ///
-/// let score = ScorePartwise { /* ... */ };
+/// let score = fermata::lang::compile("(score (part :piano (measure (note c4 :q))))").unwrap();
 /// let sexpr = print_score(&score);
 /// assert!(sexpr.starts_with("(score-partwise"));
 /// ```
@@ -308,11 +311,10 @@ pub fn print_score(score: &ScorePartwise) -> String {
 ///
 /// # Examples
 ///
-/// ```ignore
-/// use fermata::ir::{ScorePartwise, PartList, Part};
+/// ```
 /// use fermata::sexpr::{print_score_with_options, PrintOptions};
 ///
-/// let score = ScorePartwise { /* ... */ };
+/// let score = fermata::lang::compile("(score (part :piano (measure (note c4 :q))))").unwrap();
 /// let options = PrintOptions { compact: true, ..Default::default() };
 /// let sexpr = print_score_with_options(&score, &options);
 /// assert!(!sexpr.contains('\n'));

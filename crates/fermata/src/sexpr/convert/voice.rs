@@ -19,6 +19,7 @@ use super::{expect_head, optional_kwarg, require_kwarg};
 impl ToSexpr for Backup {
     fn to_sexpr(&self) -> Sexpr {
         ListBuilder::new("backup")
+            .with_editorial(&self.editorial)
             .kwarg("duration", &self.duration)
             .build()
     }
@@ -34,7 +35,7 @@ impl FromSexpr for Backup {
 
         Ok(Backup {
             duration: require_kwarg(list, "duration")?,
-            editorial: Editorial::default(),
+            editorial: optional_kwarg::<Editorial>(list, "editorial")?.unwrap_or_default(),
         })
     }
 }
@@ -46,6 +47,7 @@ impl FromSexpr for Backup {
 impl ToSexpr for Forward {
     fn to_sexpr(&self) -> Sexpr {
         ListBuilder::new("forward")
+            .with_editorial(&self.editorial)
             .kwarg("duration", &self.duration)
             .kwarg_opt("voice", &self.voice)
             .kwarg_opt("staff", &self.staff)
@@ -65,7 +67,7 @@ impl FromSexpr for Forward {
             duration: require_kwarg(list, "duration")?,
             voice: optional_kwarg(list, "voice")?,
             staff: optional_kwarg(list, "staff")?,
-            editorial: Editorial::default(),
+            editorial: optional_kwarg::<Editorial>(list, "editorial")?.unwrap_or_default(),
         })
     }
 }

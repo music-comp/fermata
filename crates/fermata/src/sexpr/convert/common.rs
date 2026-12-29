@@ -3,14 +3,50 @@
 //! This module implements [`ToSexpr`] and [`FromSexpr`] for all types
 //! defined in `crate::ir::common`.
 
-use super::optional_kwarg;
+use super::{expect_head, optional_kwarg, require_kwarg};
 use crate::ir::common::{
-    AboveBelow, AccidentalValue, BackwardForward, CssFontSize, Font, FontSize, FontStyle,
-    FontWeight, FormattedText, LeftCenterRight, LineType, OverUnder, Position, PrintStyle,
-    RightLeftMiddle, StartStop, StartStopContinue, StartStopDiscontinue, StartStopSingle,
-    SymbolSize, TopMiddleBottom, UpDown, UprightInverted, WavyLine, YesNo,
+    AboveBelow, AccidentalValue, BackwardForward, CssFontSize, Editorial, Font, FontSize,
+    FontStyle, FontWeight, FormattedText, LeftCenterRight, Level, LineType, OverUnder, Position,
+    PrintStyle, RightLeftMiddle, StartStop, StartStopContinue, StartStopDiscontinue,
+    StartStopSingle, SymbolSize, TopMiddleBottom, UpDown, UprightInverted, WavyLine, YesNo,
 };
 use crate::sexpr::{ConvertError, ConvertResult, FromSexpr, ListBuilder, Sexpr, ToSexpr};
+
+impl ListBuilder {
+    pub(super) fn with_editorial(self, editorial: &Editorial) -> Self {
+        if editorial.footnote.is_none() && editorial.level.is_none() {
+            self
+        } else {
+            self.kwarg("editorial", editorial)
+        }
+    }
+}
+
+impl FromSexpr for Editorial {
+    fn from_sexpr(sexpr: &Sexpr) -> ConvertResult<Self> {
+        let list = sexpr
+            .as_list()
+            .ok_or_else(|| ConvertError::type_mismatch("editorial list", sexpr))?;
+        expect_head(list, "editorial")?;
+        Ok(Self {
+            footnote: optional_kwarg(list, "footnote")?,
+            level: optional_kwarg(list, "level")?,
+        })
+    }
+}
+
+impl FromSexpr for Level {
+    fn from_sexpr(sexpr: &Sexpr) -> ConvertResult<Self> {
+        let list = sexpr
+            .as_list()
+            .ok_or_else(|| ConvertError::type_mismatch("level list", sexpr))?;
+        expect_head(list, "level")?;
+        Ok(Self {
+            value: require_kwarg(list, "value")?,
+            reference: optional_kwarg(list, "reference")?,
+        })
+    }
+}
 
 // ============================================================================
 // YesNo
