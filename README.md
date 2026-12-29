@@ -68,14 +68,14 @@ feature with Rust 1.87 or later for MEI, MIDI and terminal PNG output via
 the published Verovioxide crate. The default build runs without Verovioxide.
 
 ```bash
-cargo install fermata
+cargo install fermata --locked
 ```
 
 Or add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-fermata = "0.2"
+fermata = "0.3"
 ```
 
 ## Usage
@@ -111,6 +111,15 @@ cat score.fm | fermata compile > score.musicxml
 # Convert MusicXML from stdin
 cat score.musicxml | fermata import > score.fm
 ```
+
+### Timing and compatibility
+
+With 960 divisions per quarter note, each eighth note in a 3:2 triplet
+takes 320 divisions. Recheck scores that depended on the previous unscaled
+tuplet timing. For unvalidated duration inputs, use
+`fermata::musicxml::try_calculate_duration` or the checked helpers in
+`fermata::ir::duration`. Legacy infallible helpers can panic on invalid
+inputs or overflow.
 
 ### Editable MusicXML import
 
