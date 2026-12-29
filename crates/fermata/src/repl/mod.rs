@@ -563,4 +563,41 @@ mod tests {
         repl.handle_input(":session new Strings").unwrap();
         assert_eq!(repl.sessions().active().unwrap().name(), "Strings");
     }
+
+    #[test]
+    fn test_handle_input_history_and_chat_leave_session_unchanged() {
+        for colors in [true, false] {
+            let mut repl = test_repl();
+            repl.use_colors = colors;
+            for input in [" ", "*", "+", "/say hello", "/me tunes"] {
+                assert!(!repl.handle_input(input).unwrap());
+            }
+            assert!(repl.sessions().active().unwrap().history().is_empty());
+            let source = "(score (part :piano (measure (rest :q))))";
+            assert!(!repl.handle_input(source).unwrap());
+            for input in ["*", "+", "**", "++", "***", "+++"] {
+                assert!(!repl.handle_input(input).unwrap());
+            }
+            let session = repl.sessions().active().unwrap();
+            assert_eq!(session.history().len(), 1);
+            assert_eq!(session.summary().part_count, 1);
+        }
+    }
+
+    #[test]
+    fn test_handle_input_session_prompt_mode_and_exit_history() {
+        let mut repl = test_repl();
+        for command in [":session new duet", ":set display silent", ":banner"] {
+            assert!(!repl.handle_input(command).unwrap());
+        }
+        assert_eq!(&*repl.prompt_session_name.lock().unwrap(), "duet");
+        assert_eq!(
+            repl.sessions().active().unwrap().display_mode(),
+            DisplayMode::Silent
+        );
+        let before = repl.sessions().active().unwrap().history().len();
+        assert!(before >= 3);
+        assert!(repl.handle_input(":quit").unwrap());
+        assert_eq!(repl.sessions().active().unwrap().history().len(), before);
+    }
 }

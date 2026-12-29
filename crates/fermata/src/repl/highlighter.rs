@@ -238,4 +238,51 @@ mod tests {
         assert!(!is_keyword("hello"));
         assert!(!is_keyword("c4"));
     }
+
+    #[test]
+    fn test_highlight_token_styles_and_paired_delimiters() {
+        let line = r#"(score (note bb3 :q 42) "É\";)" ) ; c4"#;
+        let plain = FermataHighlighter::new(false).highlight(line, 0);
+        assert_eq!(plain.buffer, vec![(Style::default(), line.to_owned())]);
+        let styled = FermataHighlighter::new(true).highlight(line, line.len());
+        assert_eq!(styled.raw_string(), line);
+        let style = |word: &str| {
+            styled
+                .buffer
+                .iter()
+                .find(|(_, token)| token == word)
+                .unwrap()
+                .0
+        };
+        assert_eq!(style("score"), Style::new().fg(Color::Blue).bold());
+        assert_eq!(style("bb3"), Style::new().fg(Color::Yellow));
+        assert_eq!(style(":q"), Style::new().fg(Color::Cyan));
+        assert_eq!(style("42"), Style::new().fg(Color::Magenta));
+        assert_eq!(style(r#""É\";)""#), Style::new().fg(Color::Green));
+        assert_eq!(style("; c4"), Style::new().fg(Color::DarkGray).italic());
+        let pairs: Vec<_> = styled
+            .buffer
+            .iter()
+            .filter_map(|(s, w)| matches!(w.as_str(), "(" | ")").then_some(s))
+            .collect();
+        assert_eq!(pairs.len(), 4);
+        assert_ne!(pairs[0], pairs[1]);
+        assert_eq!(pairs[0], pairs[3]);
+        assert_eq!(pairs[1], pairs[2]);
+    }
+
+    #[test]
+    fn test_highlight_partial_input_preserves_text_and_unmatched_delimiters() {
+        let highlighter = FermataHighlighter::new(true);
+        for line in [
+            "name(note\tc4)\nrest",
+            "note; tail",
+            "word\"partial\\",
+            ")))(((",
+            "Été",
+            "",
+        ] {
+            assert_eq!(highlighter.highlight(line, 0).raw_string(), line);
+        }
+    }
 }
