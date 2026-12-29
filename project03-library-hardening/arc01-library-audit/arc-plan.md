@@ -1,6 +1,6 @@
 # Library audit
 
-Status: active. Produce one bounded diagnosis of Fermata at `a428412`, covering tracked source and relevant untracked inputs, before repairs. The finding-driven remediation plan consumes this diagnosis. The Operator agreed the usefulness (guide full remediation and local 0.3.0 readiness), applicability (actual library pipeline and operational boundaries) and concrete effort limit (one full diagnosis on this pinned population). Stop when coverage reconciles to evidence or explicitly named gaps; do not silently start another audit or extend the inquiry.
+Status: closed. Produce one bounded diagnosis of Fermata at `a428412`, covering tracked source and relevant untracked inputs, before repairs. The finding-driven remediation plan consumes this diagnosis. The Operator agreed the usefulness (guide full remediation and local 0.3.0 readiness), applicability (actual library pipeline and operational boundaries) and concrete effort limit (one full diagnosis on this pinned population). Stop when coverage reconciles to evidence or explicitly named gaps; do not silently start another audit or extend the inquiry.
 
 ## Slice and composition
 
@@ -11,3 +11,5 @@ Status: active. Produce one bounded diagnosis of Fermata at `a428412`, covering 
 ## Version history
 
 2026.12.28 · v1.0 · Opened one bounded diagnosis with separate A/B populations and oversight runtime/package coverage. Repairs await diagnosis acceptance and detailed planning.
+
+2026.12.28 · v1.1 · Independent oversight accepted bounded diagnosis;42 roots and exact limits bubble to Arc02. See closing-report.md and cdc-retrospective.md.

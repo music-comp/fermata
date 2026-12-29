@@ -23,8 +23,8 @@ Deliver an evidence-led full-library diagnosis, a finding-driven remediation pla
 
 | Arc | Result and destination | Dependency / state |
 |---|---|---|
-| [Arc01 library audit](arc01-library-audit/arc-plan.md) | One bounded diagnosis at a428412, dated index/Rust report/synthesis under its slice; independent reconciliation of findings and coverage | Active; source plus relevant untracked inputs, not repairs |
-| Arc02 finding-driven remediation | Accepted diagnosis becomes a complete prioritized repair plan, then reviewed fixes/tests/docs in implementation checkout | Planned late after Arc01; shape and slices depend on confirmed root causes |
+| [Arc01 library audit](arc01-library-audit/arc-plan.md) | One bounded diagnosis at a428412, dated index/Rust report/synthesis under its slice; independent reconciliation of findings and coverage | Closed/accepted at a428412; source unchanged |
+| [Arc02 finding-driven remediation](arc02-remediation/arc-plan.md) | Accepted diagnosis becomes a complete prioritized repair plan, then reviewed fixes/tests/docs in implementation checkout | Active after accepted 42-root diagnosis; five scoped slices in Arc02 |
 | Arc03 local 0.3.0 preparation | Version/package/documentation/feature checks and local release candidate; remaining risks and explicit publication hold | Depends on accepted repairs and composition; detailed plan deferred |
 
 The first usable increment is the accepted audit and its actionable handoff. Audit recommendations do not authorize opportunistic repairs before the diagnosis gate. Broad repair authorization already exists; CDC must first settle a source-grounded remediation plan and preserve decisions requiring the Operator. Ambiguous public semantics, material architecture/scope changes and unavailable selected models pause affected work for oversight/Operator resolution.
@@ -36,3 +36,5 @@ See [project ledger](ledger.md). Required gates include source-native tests/lint
 ## Version history
 
 2026.12.28 · v1.0 · Opened authorized project; diagnosis precedes repair planning and local release preparation. No historical acceptance was upgraded.
+
+2026.12.28 · v1.1 · Arc01/Slice01 accepted 42-root diagnosis; Arc02 detailed next with five scoped repair slices, A-owned checked timing foundation, editable-import candidate/structural compatibility and strict docs failures. Earlier initial preflight remains historical; A/B worktrees now project03-a/project03-b at a428412, with separate local targets.

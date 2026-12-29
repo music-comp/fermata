@@ -1,6 +1,6 @@
 # Diagnosis
 
-Status: active; current assignment `cc-prompt.md`, initial pass. Baseline: implementation `project03-hardening` at `a428412`, 2026.12.28. [Project authority and preflight](../../project-plan.md) and [arc contract](../arc-plan.md) govern. Diagnosis only: no source edits, staging or commits.
+Status: closed; current assignment `cc-prompt.md`, initial pass. Baseline: implementation `project03-hardening` at `a428412`, 2026.12.28. [Project authority and preflight](../../project-plan.md) and [arc contract](../arc-plan.md) govern. Diagnosis only: no source edits, staging or commits.
 
 ## Scope and outputs
 
@@ -32,8 +32,12 @@ CDC inspected actual workspace/package manifests, `lib.rs` public parse/compile/
 
 | Issued | Prompt | Predecessor | Reason | Disposition |
 |---|---|---|---|---|
-| 2026.12.28 | `cc-prompt.md` | none | Initial bounded diagnosis, populations A and B selected by oversight at dispatch | active |
+| 2026.12.28 | `cc-prompt.md` | none | Initial bounded diagnosis, populations A and B selected by oversight at dispatch | accepted |
 
 ## Version history
 
 2026.12.28 · v1.0 · Diagnosis opened. Requested model settings, writer ownership, artifact purpose and independent gates recorded before dispatch.
+
+2026.12.28 · v1.1 · Independent oversight accepted bounded diagnosis;42 roots and exact limits bubble to Arc02. See closing-report.md and cdc-retrospective.md.
+
+Artifact retention at close: original CC returns and exact probe sources are preserved under artifacts because they support independent review/reproduction after temporary inputs expire; canonical reports stay compact.

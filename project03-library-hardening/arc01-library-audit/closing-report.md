@@ -1,0 +1,7 @@
+# Arc01 close — 2026.12.28
+
+Capability delivered: one bounded full-library diagnosis at a428412 before repairs. Slice walk: sole slice01-diagnosis accepted; all eight slice rows done. Arc row walk A001 child accepted, A002 full populations/concepts/concerns compose, A00342-root severity/witness/synthesis coherent, A004 every root handed to remediation, A005 honest close/retrospective: all done, reproduced through CDC checks and independent primary oversight composition acceptance on2026.12.28. Oversight explicitly checked32+34+17 files,42 unique IDs,19/14/8/1 severity totals, report links and typed/public witnesses, and accepted shared arithmetic/import/B011 policies. See slice cdc-verification.md and actual oversight review for distinct evidence.
+
+## Bubble-up to the project
+
+Arc01 delivered the roadmap's diagnosis and repair decisions; no source edits or publication. Arc02 now needs five scoped slices for language/timing, conversion, runtime/CLI, tooling and composed coverage, with A-owned checked arithmetic and safe foundation transfer. Known silent data loss and no-op test oracles dominate; a general rewrite is unsupported. Strict docs baseline failures join OPS-05. No diagnosis obligations silently dropped. Full standard conformance, native appearance and unmeasured performance remain bounded limits. Project plan v1.1 carries this change from Slice01/Arc01. [Arc retrospective](cdc-retrospective.md) complete; project acceptance remains open.
