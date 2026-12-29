@@ -1,14 +1,14 @@
 ---
 project: project03-library-hardening
-status: acceptance-pending
+status: closed
 depends-on: []
-blocks: ["local Fermata 0.3.0 release readiness"]
+blocks: []
 related: [project01-fermata-language, project02-interactive-framework]
 ---
 
 # Library hardening
 
-Deliver an evidence-led full-library diagnosis, a finding-driven remediation plan and fixes, then a locally validated 0.3.0 release candidate. The Operator authorized Autonomous Mode across this project, with final oversight retained by the primary assistant. Stop before publication: no external writes, merge, tag push or publish. No planning merge into main. Historical Project01/02 acceptance remains open; this project makes only the claims it proves.
+Deliver an evidence-led full-library diagnosis, a finding-driven remediation plan and fixes, then a locally validated 0.3.0 release candidate. The Operator authorized Autonomous Mode across this project, with final oversight retained by the primary assistant. The original authorization stopped at local release readiness. The Operator accepted that handoff and authorized the [release sequence](closing-report.md#operator-acceptance) on 2026.12.28. No planning merge into main. Historical Project01/02 acceptance remains open; this project makes only the claims it proves.
 
 ## Compact preflight — 2026.12.28
 
@@ -25,7 +25,7 @@ Deliver an evidence-led full-library diagnosis, a finding-driven remediation pla
 |---|---|---|
 | [Arc01 library audit](arc01-library-audit/arc-plan.md) | One bounded diagnosis at a428412, dated index/Rust report/synthesis under its slice; independent reconciliation of findings and coverage | Closed/accepted at a428412; source unchanged |
 | [Arc02 finding-driven remediation](arc02-remediation/arc-plan.md) | Accepted diagnosis becomes a complete prioritized repair plan, then reviewed fixes/tests/docs in implementation checkout | Closed/accepted at 7a8097c after five scoped repair slices |
-| [Arc03 local 0.3.0 preparation](arc03-local-release/arc-plan.md) | Version/package/documentation/feature checks and local release candidate; remaining risks and explicit publication hold | Closed technically at e1afc62; local tag 0.3.0, publication held |
+| [Arc03 local 0.3.0 preparation](arc03-local-release/arc-plan.md) | Version/package/documentation/feature checks and local release candidate; remaining risks and explicit publication hold | Accepted at e1afc62 with local tag 0.3.0 |
 
 The first usable increment is the accepted audit and its actionable handoff. Audit recommendations do not authorize opportunistic repairs before the diagnosis gate. Broad repair authorization already exists; CDC must first settle a source-grounded remediation plan and preserve decisions requiring the Operator. Ambiguous public semantics, material architecture/scope changes and unavailable selected models pause affected work for oversight/Operator resolution.
 
@@ -42,3 +42,5 @@ See [project ledger](ledger.md). Required gates include source-native tests/lint
 2026.12.28 · v1.2 · Scoped A/B reviews complete with explicit Slice05 printer reentry; exact integrated 7a8097c under independent composition. Arc03 local 0.3.0 packet opened prospectively at primary request. Local annotated tag allowed only after final independent green; no external write or publication authority added.
 
 2026.12.28 · v1.3 · All audit/repair/local release technical criteria independently complete. Exact e1afc62 crate and local annotated 0.3.0 verified. P006 awaits explicit Operator acceptance only; no external publication/write.
+
+2026.12.28 · v1.4 · Operator accepted the independently verified handoff. P006 closes Project03. The subsequent release uses the existing 0.3.0 tag only after successful CI on the matching main commit.

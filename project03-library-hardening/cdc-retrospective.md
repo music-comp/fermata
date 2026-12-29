@@ -5,3 +5,7 @@ One bounded full diagnosis anchored a stable 42-root repair set. Exact musical/s
 Improvements: use fresh per-snapshot targets at first review; distinguish cache hypotheses from demonstrated source defects, and keep unpacked consumers outside workspace ancestry. Prefer concise root/check receipts over mechanical inline inventories. Preserve original prompts and honest candidate-before-packet chronology; clarify local tag/dry-run scope with numbered siblings.
 
 Technical work is complete with evidence and limits. Operator acceptance is still the Operator's decision; a local tag and staged notes do not authorize publication. Next work, if requested, starts from the exact accepted candidate and explicit remote-action scope.
+
+## Subsequent Operator decision
+
+The [Operator accepted Project03](closing-report.md#operator-acceptance) on 2026.12.28 after this review. The earlier hold describes the state at technical handoff.
