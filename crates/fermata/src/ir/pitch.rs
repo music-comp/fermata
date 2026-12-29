@@ -68,7 +68,7 @@ mod tests {
     #[test]
     fn test_step_clone() {
         let step = Step::C;
-        let cloned = step.clone();
+        let cloned = Clone::clone(&step);
         assert_eq!(step, cloned);
     }
 

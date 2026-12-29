@@ -312,7 +312,7 @@ mod tests {
     #[test]
     fn test_notetypevalue_clone() {
         let note_type = NoteTypeValue::Quarter;
-        let cloned = note_type.clone();
+        let cloned = Clone::clone(&note_type);
         assert_eq!(note_type, cloned);
     }
 
@@ -387,7 +387,7 @@ mod tests {
             value: NoteTypeValue::Breve,
             size: Some(SymbolSize::Full),
         };
-        let cloned = note_type.clone();
+        let cloned = Clone::clone(&note_type);
         assert_eq!(note_type, cloned);
     }
 

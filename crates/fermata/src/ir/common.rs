@@ -505,7 +505,7 @@ mod tests {
     #[test]
     fn test_yesno_clone() {
         let value = YesNo::Yes;
-        let cloned = value.clone();
+        let cloned = Clone::clone(&value);
         assert_eq!(value, cloned);
     }
 
@@ -539,7 +539,7 @@ mod tests {
     #[test]
     fn test_startstop_clone_and_copy() {
         let value = StartStop::Start;
-        let cloned = value.clone();
+        let cloned = Clone::clone(&value);
         let copied = value;
         assert_eq!(value, cloned);
         assert_eq!(value, copied);
@@ -1146,7 +1146,7 @@ mod tests {
     #[test]
     fn test_accidentalvalue_clone() {
         let acc = AccidentalValue::Sharp;
-        let cloned = acc.clone();
+        let cloned = Clone::clone(&acc);
         assert_eq!(acc, cloned);
     }
 

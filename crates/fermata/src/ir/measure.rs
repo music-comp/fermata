@@ -375,7 +375,7 @@ mod tests {
             non_controlling: None,
             width: None,
             content: vec![
-                MusicDataElement::Attributes(Box::new(Attributes::default())),
+                MusicDataElement::Attributes(Box::default()),
                 MusicDataElement::Note(Box::new(Note {
                     position: Position::default(),
                     dynamics: None,
@@ -409,7 +409,7 @@ mod tests {
                     notations: vec![],
                     lyrics: vec![],
                 })),
-                MusicDataElement::Barline(Box::new(Barline::default())),
+                MusicDataElement::Barline(Box::default()),
             ],
         };
         assert_eq!(measure.content.len(), 3);
