@@ -66,9 +66,214 @@ pub struct TimeModification {
     pub normal_dots: u32,
 }
 
+/// Failure to represent a notated duration in integer divisions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum DurationError {
+    /// Divisions per quarter must be positive.
+    #[error("divisions must be positive")]
+    InvalidDivisions,
+    /// Both terms of a duration ratio must be positive.
+    #[error("duration ratio terms must be positive")]
+    InvalidRatio,
+    /// The rational calculation or its rounded result exceeds the supported capacity.
+    #[error("duration arithmetic exceeds capacity")]
+    ArithmeticOverflow,
+}
+
+fn gcd(mut a: u128, mut b: u128) -> u128 {
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    a
+}
+
+// Multiply a rational by another, cancelling cross factors before multiplying.
+fn multiply_ratio(
+    (mut n, mut d): (u128, u128),
+    (mut a, mut b): (u128, u128),
+) -> Result<(u128, u128), DurationError> {
+    let g = gcd(n, b);
+    n /= g;
+    b /= g;
+    let g = gcd(a, d);
+    a /= g;
+    d /= g;
+    Ok((
+        n.checked_mul(a).ok_or(DurationError::ArithmeticOverflow)?,
+        d.checked_mul(b).ok_or(DurationError::ArithmeticOverflow)?,
+    ))
+}
+
+fn round_duration((n, d): (u128, u128)) -> Result<u64, DurationError> {
+    let q = n / d;
+    let r = n % d;
+    let rounded = q
+        .checked_add(u128::from(r >= d - r))
+        .ok_or(DurationError::ArithmeticOverflow)?;
+    u64::try_from(rounded).map_err(|_| DurationError::ArithmeticOverflow)
+}
+
+fn dot_ratio(dots: usize) -> Result<(u128, u128), DurationError> {
+    // The exact factor is (2^(dots+1)-1) / 2^dots. At 127 dots
+    // the numerator is u128::MAX. Larger values exceed this representation.
+    if dots > 127 {
+        return Err(DurationError::ArithmeticOverflow);
+    }
+    let denominator = 1_u128 << dots;
+    let numerator = denominator | (denominator - 1);
+    Ok((numerator, denominator))
+}
+
+/// Scale divisions by a positive ratio, rounding once to nearest with ties upward.
+///
+/// # Errors
+/// Returns an error for zero ratio terms or an unrepresentable result.
+pub fn try_scale_duration(
+    value: u64,
+    numerator: u64,
+    denominator: u64,
+) -> Result<u64, DurationError> {
+    if numerator == 0 || denominator == 0 {
+        return Err(DurationError::InvalidRatio);
+    }
+    round_duration(multiply_ratio(
+        (u128::from(value), 1),
+        (u128::from(numerator), u128::from(denominator)),
+    )?)
+}
+
+/// Apply augmentation dots, rounding once to nearest with ties upward.
+///
+/// The exact rational uses at most 128 bits per term and supports up to
+/// 127 dots when the reduced product fits that capacity.
+///
+/// # Errors
+/// Returns an error when the rational or rounded result exceeds capacity.
+pub fn try_apply_dots(value: u64, dots: usize) -> Result<u64, DurationError> {
+    round_duration(multiply_ratio((u128::from(value), 1), dot_ratio(dots)?)?)
+}
+
+/// Calculate elapsed divisions from notation, dots and an optional tuplet ratio.
+///
+/// Rational terms use checked 128-bit arithmetic with cross cancellation.
+/// Rounding occurs once, after all factors, with ties upward.
+///
+/// # Errors
+/// Returns an error for zero divisions, zero ratio terms, or arithmetic
+/// exceeding the rational or result capacity.
+pub fn try_note_duration(
+    note_type: &NoteTypeValue,
+    dots: usize,
+    time_modification: Option<&TimeModification>,
+    divisions: u64,
+) -> Result<u64, DurationError> {
+    if divisions == 0 {
+        return Err(DurationError::InvalidDivisions);
+    }
+    let (n, d) = match note_type {
+        NoteTypeValue::Maxima => (32, 1),
+        NoteTypeValue::Long => (16, 1),
+        NoteTypeValue::Breve => (8, 1),
+        NoteTypeValue::Whole => (4, 1),
+        NoteTypeValue::Half => (2, 1),
+        NoteTypeValue::Quarter => (1, 1),
+        NoteTypeValue::Eighth => (1, 2),
+        NoteTypeValue::N16th => (1, 4),
+        NoteTypeValue::N32nd => (1, 8),
+        NoteTypeValue::N64th => (1, 16),
+        NoteTypeValue::N128th => (1, 32),
+        NoteTypeValue::N256th => (1, 64),
+        NoteTypeValue::N512th => (1, 128),
+        NoteTypeValue::N1024th => (1, 256),
+    };
+    let mut ratio = multiply_ratio((u128::from(divisions), 1), (n, d))?;
+    if let Some(tm) = time_modification {
+        if tm.actual_notes == 0 || tm.normal_notes == 0 {
+            return Err(DurationError::InvalidRatio);
+        }
+        ratio = multiply_ratio(
+            ratio,
+            (u128::from(tm.normal_notes), u128::from(tm.actual_notes)),
+        )?;
+    }
+    round_duration(multiply_ratio(ratio, dot_ratio(dots)?)?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_try_note_duration_exact_and_fractional_values_round_once() {
+        let triplet = TimeModification {
+            actual_notes: 3,
+            normal_notes: 2,
+            normal_type: None,
+            normal_dots: 0,
+        };
+        assert_eq!(
+            try_note_duration(&NoteTypeValue::Eighth, 0, Some(&triplet), 960),
+            Ok(320)
+        );
+        assert_eq!(
+            try_note_duration(&NoteTypeValue::Quarter, 1, None, 960),
+            Ok(1440)
+        );
+        assert_eq!(
+            try_note_duration(&NoteTypeValue::N512th, 0, None, 960),
+            Ok(8)
+        );
+        assert_eq!(
+            try_note_duration(&NoteTypeValue::N1024th, 0, None, 960),
+            Ok(4)
+        );
+        // 1/2 * 3/2 * 2/3 = 1/2, rounded only at the end.
+        assert_eq!(
+            try_note_duration(&NoteTypeValue::Eighth, 1, Some(&triplet), 1),
+            Ok(1)
+        );
+    }
+
+    #[test]
+    fn test_try_duration_invalid_and_large_values_are_checked() {
+        assert_eq!(
+            try_scale_duration(u64::MAX, u64::MAX, u64::MAX),
+            Ok(u64::MAX)
+        );
+        assert_eq!(try_scale_duration(1, 1, 2), Ok(1));
+        assert_eq!(
+            try_scale_duration(1, 1, 0),
+            Err(DurationError::InvalidRatio)
+        );
+        assert_eq!(
+            try_scale_duration(1, 0, 1),
+            Err(DurationError::InvalidRatio)
+        );
+        assert_eq!(
+            try_scale_duration(u64::MAX, 2, 1),
+            Err(DurationError::ArithmeticOverflow)
+        );
+        assert_eq!(
+            try_note_duration(&NoteTypeValue::Quarter, 0, None, 0),
+            Err(DurationError::InvalidDivisions)
+        );
+        let invalid = TimeModification {
+            actual_notes: 0,
+            normal_notes: 1,
+            normal_type: None,
+            normal_dots: 0,
+        };
+        assert_eq!(
+            try_note_duration(&NoteTypeValue::Quarter, 0, Some(&invalid), 960),
+            Err(DurationError::InvalidRatio)
+        );
+        assert_eq!(
+            try_apply_dots(1, 128),
+            Err(DurationError::ArithmeticOverflow)
+        );
+        assert_eq!(try_apply_dots(0, 127), Ok(0));
+        assert_eq!(try_apply_dots(960, 2), Ok(1680));
+    }
 
     // === NoteTypeValue Tests ===
 
