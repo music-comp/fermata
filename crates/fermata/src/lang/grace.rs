@@ -5,7 +5,7 @@
 
 use crate::ir::common::{Position, YesNo};
 use crate::ir::note::{FullNote, Grace, Note, NoteContent, PitchRestUnpitched};
-use crate::lang::ast::{FermataDuration, FermataGraceNote};
+use crate::lang::ast::FermataGraceNote;
 use crate::lang::duration::{compile_dots, compile_duration_type};
 use crate::lang::error::{CompileError, CompileResult};
 use crate::lang::pitch::{compile_pitch, parse_pitch_str};
@@ -66,57 +66,29 @@ pub fn parse_grace_form(items: &[Sexpr]) -> CompileResult<FermataGraceNote> {
         CompileError::InvalidNote(format!("expected pitch symbol, got {:?}", items[0]))
     })?)?;
 
-    // Parse remaining keyword arguments
     let mut slash = false;
-    let mut duration: Option<FermataDuration> = None;
-
+    let mut duration = None;
     let mut i = 1;
     while i < items.len() {
-        if let Some(kw) = items[i].as_keyword() {
-            match kw {
-                "slash" => {
-                    slash = true;
-                    i += 1;
-                }
-                "duration" => {
-                    if i + 1 >= items.len() {
-                        return Err(CompileError::InvalidNote(
-                            "missing :duration value".to_string(),
-                        ));
-                    }
-                    // Parse the duration value
-                    if let Some(dur_str) = items[i + 1]
-                        .as_keyword()
-                        .or_else(|| items[i + 1].as_symbol())
-                    {
-                        duration = Some(crate::lang::duration::parse_duration(dur_str)?);
-                    } else {
-                        return Err(CompileError::InvalidNote(format!(
-                            "expected duration keyword, got {:?}",
-                            items[i + 1]
-                        )));
-                    }
-                    i += 2;
-                }
-                // Also accept duration keywords directly (e.g., :8, :16)
-                _ if is_duration_keyword(kw) => {
-                    duration = Some(crate::lang::duration::parse_duration(kw)?);
-                    i += 1;
-                }
-                _ => {
-                    // Unknown keyword - skip it
-                    i += 1;
-                }
+        match items[i].as_keyword() {
+            Some("slash") => {
+                slash = true;
+                i += 1;
             }
-        } else if let Some(sym) = items[i].as_symbol() {
-            // Check if it's a duration symbol
-            if is_duration_keyword(sym) {
-                duration = Some(crate::lang::duration::parse_duration(sym)?);
+            Some("duration") => {
+                i += 1;
+                if i >= items.len() {
+                    return Err(CompileError::InvalidNote("missing :duration value".into()));
+                }
+                let (parsed, consumed) = super::duration::optional_duration(&items[i..], &[])?;
+                duration = Some(parsed);
+                i += consumed;
             }
-            i += 1;
-        } else {
-            // Skip non-keyword items
-            i += 1;
+            _ => {
+                let (parsed, consumed) = super::duration::optional_duration(&items[i..], &[])?;
+                duration = Some(parsed);
+                i += consumed;
+            }
         }
     }
 
@@ -127,41 +99,17 @@ pub fn parse_grace_form(items: &[Sexpr]) -> CompileResult<FermataGraceNote> {
     })
 }
 
-/// Check if a string looks like a duration keyword.
+#[cfg(test)]
 fn is_duration_keyword(s: &str) -> bool {
-    let s = s.trim_start_matches(':');
-    let s = s.trim_end_matches('.');
-    matches!(
-        s.to_lowercase().as_str(),
-        "q" | "h"
-            | "w"
-            | "8"
-            | "16"
-            | "32"
-            | "64"
-            | "128"
-            | "256"
-            | "512"
-            | "1024"
-            | "quarter"
-            | "half"
-            | "whole"
-            | "eighth"
-            | "sixteenth"
-            | "crotchet"
-            | "minim"
-            | "semibreve"
-            | "quaver"
-            | "semiquaver"
-            | "breve"
-            | "long"
-            | "maxima"
-    )
+    super::duration::is_duration_keyword(s)
 }
 
 /// Compile a FermataGraceNote to an IR Note.
 pub fn compile_fermata_grace(grace_note: &FermataGraceNote) -> CompileResult<Note> {
     let ir_pitch = compile_pitch(&grace_note.pitch)?;
+    if let Some(duration) = &grace_note.duration {
+        super::duration::checked_duration(duration)?;
+    }
 
     // Build the Grace struct
     let grace = Grace {
@@ -221,7 +169,7 @@ pub fn compile_fermata_grace(grace_note: &FermataGraceNote) -> CompileResult<Not
 mod tests {
     use super::*;
     use crate::ir::pitch::Step as IrStep;
-    use crate::lang::ast::{DurationBase, FermataPitch, PitchStep};
+    use crate::lang::ast::{DurationBase, FermataDuration, FermataPitch, PitchStep};
 
     // === is_duration_keyword tests ===
 

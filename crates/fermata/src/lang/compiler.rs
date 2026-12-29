@@ -4,7 +4,7 @@
 
 use crate::ir::score::ScorePartwise;
 use crate::sexpr::Sexpr;
-use crate::sexpr::parser::parse as parse_sexpr;
+use crate::sexpr::parser::{SpannedSexpr, parse_spanned};
 
 use super::ast::FermataScore;
 use super::error::{CompileError, CompileResult};
@@ -26,14 +26,10 @@ use super::score::{compile_fermata_score, parse_score_from_sexpr};
 /// let score = compile(source)?;
 /// ```
 pub fn compile(source: &str) -> CompileResult<ScorePartwise> {
-    // Step 1: Parse S-expression
-    let sexpr = parse_sexpr(source)?;
-
-    // Step 2: Interpret as Fermata AST
-    let fermata_ast = interpret_sexpr(&sexpr)?;
-
-    // Step 3: Compile to IR
-    compile_to_ir(&fermata_ast)
+    with_source(source, |sexpr| {
+        let ast = interpret_sexpr(sexpr)?;
+        compile_to_ir(&ast)
+    })
 }
 
 /// Interpret an S-expression as Fermata AST
@@ -48,32 +44,28 @@ fn compile_to_ir(ast: &FermataScore) -> CompileResult<ScorePartwise> {
 
 /// Compile a single note (for testing/incremental development)
 pub fn compile_note_str(source: &str) -> CompileResult<crate::ir::note::Note> {
-    let sexpr = parse_sexpr(source)?;
-    super::note::compile_note(&sexpr)
+    with_source(source, super::note::compile_note)
 }
 
 /// Compile a single pitch (for testing)
 pub fn compile_pitch_str(source: &str) -> CompileResult<crate::ir::pitch::Pitch> {
-    let sexpr = parse_sexpr(source)?;
-    match &sexpr {
+    with_source(source, |sexpr| match sexpr {
         Sexpr::Symbol(s) => super::pitch::parse_pitch(s),
         _ => Err(CompileError::type_mismatch(
             "pitch symbol",
-            format!("{:?}", sexpr),
+            format!("{sexpr:?}"),
         )),
-    }
+    })
 }
 
 /// Compile a single measure (for testing/incremental development)
 pub fn compile_measure_str(source: &str) -> CompileResult<crate::ir::measure::Measure> {
-    let sexpr = parse_sexpr(source)?;
-    super::measure::compile_measure(&sexpr, 1)
+    with_source(source, |sexpr| super::measure::compile_measure(sexpr, 1))
 }
 
 /// Compile a single part (for testing/incremental development)
 pub fn compile_part_str(source: &str) -> CompileResult<super::part::CompiledPart> {
-    let sexpr = parse_sexpr(source)?;
-    super::part::compile_part(&sexpr, 0)
+    with_source(source, |sexpr| super::part::compile_part(sexpr, 0))
 }
 
 /// Check if a Fermata source is valid without fully compiling.
@@ -81,9 +73,110 @@ pub fn compile_part_str(source: &str) -> CompileResult<super::part::CompiledPart
 /// Returns Ok(()) if the source can be parsed and validated,
 /// or an error describing what's wrong.
 pub fn check(source: &str) -> CompileResult<()> {
-    let sexpr = parse_sexpr(source)?;
-    let _ast = interpret_sexpr(&sexpr)?;
-    Ok(())
+    compile(source).map(|_| ())
+}
+
+/// Parse source into the language AST with source locations on errors.
+pub fn parse(source: &str) -> CompileResult<FermataScore> {
+    with_source(source, interpret_sexpr)
+}
+
+// Associate errors with the smallest independently validated source form. The
+// source tree is local to this call, so identical tokens retain distinct spans.
+fn with_source<T>(
+    source: &str,
+    compile_form: impl FnOnce(&Sexpr) -> CompileResult<T>,
+) -> CompileResult<T> {
+    let tree = parse_spanned(source)?;
+    compile_form(&tree.value).map_err(|error| {
+        let range = error_range(&tree, &error).unwrap_or_else(|| tree.span.clone());
+        error.with_span(super::error::SourceSpan::new(range.start, range.end).with_source(source))
+    })
+}
+
+fn error_range(node: &SpannedSexpr, error: &CompileError) -> Option<std::ops::Range<usize>> {
+    // Look at children first, preserving source order.
+    for child in &node.children {
+        if let Some(range) = error_range(child, error) {
+            return Some(range);
+        }
+    }
+    let head = node.children.first()?.value.as_symbol()?;
+    let args = &node.children[1..];
+    if matches!(head, "note" | "grace") {
+        if let Some(pitch) = args.first() {
+            if let Some(symbol) = pitch.value.as_symbol() {
+                if let Err(candidate) = super::pitch::parse_pitch_str(symbol) {
+                    if candidate.to_string() == error.to_string() {
+                        return Some(pitch.span.clone());
+                    }
+                }
+            }
+        }
+    }
+    if head == "chord" {
+        if let Some(pitches) = args.first() {
+            for pitch in &pitches.children {
+                if let Some(symbol) = pitch.value.as_symbol() {
+                    if let Err(candidate) = super::pitch::parse_pitch_str(symbol) {
+                        if candidate.to_string() == error.to_string() {
+                            return Some(pitch.span.clone());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if matches!(error, CompileError::InvalidDuration(_))
+        && matches!(head, "note" | "rest" | "chord" | "grace")
+    {
+        let skip = usize::from(head != "rest");
+        for arg in args.iter().skip(skip) {
+            if let Some(text) = arg.value.as_keyword().or_else(|| arg.value.as_symbol()) {
+                if let Err(candidate) = super::duration::parse_duration(text) {
+                    if candidate.to_string() == error.to_string() {
+                        return Some(arg.span.clone());
+                    }
+                }
+            }
+        }
+    }
+    for pair in args.windows(2) {
+        if matches!(pair[0].value.as_keyword(), Some("voice" | "staff")) {
+            let candidate = super::note::parse_u32(&pair[1].value).and_then(|value| {
+                if pair[0].value.as_keyword() == Some("staff") {
+                    super::note::checked_staff(Some(value)).map(|_| ())
+                } else {
+                    Ok(())
+                }
+            });
+            if let Err(candidate) = candidate {
+                if candidate.to_string() == error.to_string() {
+                    return Some(pair[1].span.clone());
+                }
+            }
+        }
+    }
+    let result: CompileResult<()> = match head {
+        "note" => super::note::compile_note(&node.value).map(|_| ()),
+        "rest" => super::note::compile_rest(&node.value).map(|_| ()),
+        "chord" => super::chord::compile_chord(&node.value).map(|_| ()),
+        "grace" => super::grace::compile_grace_note(&node.value).map(|_| ()),
+        "tuplet" => super::tuplet::compile_tuplet(&node.value).map(|_| ()),
+        "key" => super::attributes::compile_key(&node.value).map(|_| ()),
+        "time" => super::attributes::compile_time(&node.value).map(|_| ()),
+        "clef" => super::attributes::compile_clef(&node.value).map(|_| ()),
+        "tempo" => super::direction::compile_tempo(&node.value).map(|_| ()),
+        _ => return None,
+    };
+    if result
+        .err()
+        .is_some_and(|candidate| candidate.to_string() == error.to_string())
+    {
+        Some(node.span.clone())
+    } else {
+        None
+    }
 }
 
 #[cfg(test)]

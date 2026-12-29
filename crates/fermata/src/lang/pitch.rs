@@ -61,7 +61,9 @@ pub fn parse_pitch_str(s: &str) -> CompileResult<FermataPitch> {
     }
 
     // Find where the octave number starts (first digit)
-    let octave_pos = remaining.chars().position(|c| c.is_ascii_digit());
+    let octave_pos = remaining
+        .char_indices()
+        .find_map(|(i, c)| c.is_ascii_digit().then_some(i));
 
     if octave_pos.is_none() {
         return Err(CompileError::InvalidPitch(format!(
@@ -139,6 +141,12 @@ fn parse_alter(s: &str) -> CompileResult<PitchAlter> {
 
 /// Compile a FermataPitch to an IR Pitch.
 pub fn compile_pitch(pitch: &FermataPitch) -> CompileResult<IrPitch> {
+    if pitch.octave > 9 {
+        return Err(CompileError::InvalidPitch(format!(
+            "octave {} out of range (0-9)",
+            pitch.octave
+        )));
+    }
     let step = compile_step(&pitch.step);
     let alter: Option<Semitones> = pitch.alter.as_ref().map(|a| a.to_semitones());
     let octave = pitch.octave;

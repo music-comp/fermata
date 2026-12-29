@@ -153,6 +153,19 @@ pub fn parse_mode(s: &str) -> CompileResult<FermataMode> {
 
 /// Compile a KeySpec into an IR Key.
 pub fn compile_key_spec(spec: &KeySpec) -> CompileResult<Key> {
+    if matches!(
+        spec.root_alter,
+        Some(
+            PitchAlter::QuarterSharp
+                | PitchAlter::QuarterFlat
+                | PitchAlter::ThreeQuarterSharp
+                | PitchAlter::ThreeQuarterFlat
+        )
+    ) {
+        return Err(CompileError::InvalidKey(
+            "microtonal key roots are unsupported".into(),
+        ));
+    }
     let fifths = compute_fifths(spec.root, spec.root_alter.as_ref(), &spec.mode);
 
     let ir_mode = match spec.mode {
@@ -329,6 +342,18 @@ pub fn parse_time_form(args: &[Sexpr]) -> CompileResult<TimeSpec> {
 
 /// Compile a TimeSpec into an IR Time.
 pub fn compile_time_spec(spec: &TimeSpec) -> CompileResult<Time> {
+    let invalid = match spec {
+        TimeSpec::Simple { beats, beat_type } => *beats == 0 || *beat_type == 0,
+        TimeSpec::Compound { signatures } => {
+            signatures.is_empty() || signatures.iter().any(|(b, bt)| *b == 0 || *bt == 0)
+        }
+        _ => false,
+    };
+    if invalid {
+        return Err(CompileError::InvalidTime(
+            "time signatures require positive beats and beat types".into(),
+        ));
+    }
     match spec {
         TimeSpec::Simple { beats, beat_type } => Ok(Time {
             content: TimeContent::Measured {
@@ -472,6 +497,11 @@ pub fn compile_clef_spec(spec: &ClefSpec) -> CompileResult<Clef> {
             line,
             octave_change,
         } => {
+            if !(1..=5).contains(line) {
+                return Err(CompileError::InvalidClef(format!(
+                    "clef line {line} must be in 1..=5"
+                )));
+            }
             let clef_sign = match sign {
                 'G' | 'g' => ClefSign::G,
                 'F' | 'f' => ClefSign::F,

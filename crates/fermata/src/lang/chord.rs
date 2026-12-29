@@ -11,13 +11,10 @@ use crate::ir::notation::{
     Arpeggiate, ArticulationElement, Articulations, NotationContent, Notations,
 };
 use crate::ir::note::{FullNote, Note, NoteContent, PitchRestUnpitched};
-use crate::lang::ast::{
-    ArpeggiateDirection, Articulation, FermataChord, FermataDuration, StemDirection,
-};
-use crate::lang::defaults::DEFAULT_DIVISIONS;
-use crate::lang::duration::{compile_dots, compile_duration_divisions_with, compile_duration_type};
+use crate::lang::ast::{ArpeggiateDirection, Articulation, FermataChord, StemDirection};
+use crate::lang::duration::{checked_duration, compile_dots, compile_duration_type};
 use crate::lang::error::{CompileError, CompileResult};
-use crate::lang::note::{compile_stem_ir, parse_stem, parse_u32};
+use crate::lang::note::{checked_staff, compile_ornaments, compile_stem_ir, parse_stem, parse_u32};
 use crate::lang::pitch::{compile_pitch, parse_pitch_str};
 use crate::sexpr::Sexpr;
 
@@ -101,20 +98,22 @@ pub fn parse_chord_form(items: &[Sexpr]) -> CompileResult<FermataChord> {
         }
     };
 
-    // Second item is duration (if present and is a keyword/symbol)
-    let (duration, remaining_start) = if items.len() > 1 {
-        if let Some(dur_str) = items[1].as_keyword().or_else(|| items[1].as_symbol()) {
-            if is_duration_keyword(dur_str) {
-                (crate::lang::duration::parse_duration(dur_str)?, 2)
-            } else {
-                (FermataDuration::default(), 1)
-            }
-        } else {
-            (FermataDuration::default(), 1)
-        }
-    } else {
-        (FermataDuration::default(), 1)
-    };
+    let (duration, consumed) = super::duration::optional_duration(
+        &items[1..],
+        &[
+            "voice",
+            "staff",
+            "stem",
+            "arpeggiate",
+            "staccato",
+            "accent",
+            "tenuto",
+            "marcato",
+            "staccatissimo",
+            "spiccato",
+        ],
+    )?;
+    let remaining_start = 1 + consumed;
 
     // Parse remaining keyword arguments
     let mut voice: Option<u32> = None;
@@ -142,7 +141,9 @@ pub fn parse_chord_form(items: &[Sexpr]) -> CompileResult<FermataChord> {
                             reason: "missing :staff value".to_string(),
                         });
                     }
-                    staff = Some(parse_u32(&items[i + 1])?);
+                    let number = parse_u32(&items[i + 1])?;
+                    checked_staff(Some(number))?;
+                    staff = Some(number);
                     i += 2;
                 }
                 "stem" => {
@@ -239,36 +240,9 @@ fn parse_arpeggiate_direction(s: &str) -> CompileResult<ArpeggiateDirection> {
     }
 }
 
-/// Check if a string looks like a duration keyword.
+#[cfg(test)]
 fn is_duration_keyword(s: &str) -> bool {
-    let s = s.trim_start_matches(':');
-    let s = s.trim_end_matches('.');
-    matches!(
-        s.to_lowercase().as_str(),
-        "q" | "h"
-            | "w"
-            | "8"
-            | "16"
-            | "32"
-            | "64"
-            | "128"
-            | "256"
-            | "512"
-            | "1024"
-            | "quarter"
-            | "half"
-            | "whole"
-            | "eighth"
-            | "sixteenth"
-            | "crotchet"
-            | "minim"
-            | "semibreve"
-            | "quaver"
-            | "semiquaver"
-            | "breve"
-            | "long"
-            | "maxima"
-    )
+    super::duration::is_duration_keyword(s)
 }
 
 /// Compile a FermataChord to a `Vec<Note>`.
@@ -282,8 +256,7 @@ pub fn compile_fermata_chord(chord: &FermataChord) -> CompileResult<Vec<Note>> {
         });
     }
 
-    let divisions = DEFAULT_DIVISIONS as u64;
-    let duration_divisions = compile_duration_divisions_with(&chord.duration, divisions);
+    let duration_divisions = checked_duration(&chord.duration)?;
     let note_type = Some(compile_duration_type(&chord.duration.base));
     let dots = compile_dots(chord.duration.dots);
     let stem_ir: Option<Stem> = chord.stem.map(compile_stem_ir);
@@ -306,6 +279,12 @@ pub fn compile_fermata_chord(chord: &FermataChord) -> CompileResult<Vec<Note>> {
         // Add articulations to all notes in the chord
         if let Some(ref arts) = articulations_content {
             notations_content.push(NotationContent::Articulations(Box::new(arts.clone())));
+        }
+
+        if idx == 0 {
+            if let Some(ornaments) = compile_ornaments(&chord.ornaments) {
+                notations_content.push(ornaments);
+            }
         }
 
         // Add arpeggiate to all notes (MusicXML convention)
@@ -347,7 +326,7 @@ pub fn compile_fermata_chord(chord: &FermataChord) -> CompileResult<Vec<Note>> {
             time_modification: None,
             stem: stem_ir.clone(),
             notehead: None,
-            staff: chord.staff.map(|s| s as u16),
+            staff: checked_staff(chord.staff)?,
             beams: vec![],
             notations,
             lyrics: vec![],
@@ -422,6 +401,7 @@ fn compile_arpeggiate(direction: ArpeggiateDirection) -> Arpeggiate {
 mod tests {
     use super::*;
     use crate::ir::pitch::Step as IrStep;
+    use crate::lang::ast::FermataDuration;
     use crate::lang::ast::{FermataPitch, PitchStep};
 
     // === parse_arpeggiate_direction tests ===

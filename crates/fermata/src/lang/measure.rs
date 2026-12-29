@@ -2,9 +2,9 @@
 //!
 //! This module handles compiling measure S-expressions into IR Measure types.
 //! It dispatches each child element to the appropriate sub-compiler and
-//! gathers attributes into a single Attributes block emitted first.
+//! gathers adjacent attributes into blocks at their source positions.
 
-use crate::ir::attributes::{Attributes, BarStyle, Barline, Clef, Key, Repeat, Time};
+use crate::ir::attributes::{Attributes, BarStyle, Barline, Repeat};
 use crate::ir::common::{Editorial, RightLeftMiddle};
 use crate::ir::measure::{Measure, MusicDataElement};
 use crate::ir::voice::{Backup, Forward};
@@ -175,8 +175,11 @@ fn parse_measure_element(sexpr: &Sexpr) -> CompileResult<Option<MeasureElement>>
             MeasureElement::Direction(direction)
         }
         _ => {
-            // Unknown element - skip it
-            return Ok(None);
+            if let Ok(dynamic) = crate::lang::direction::parse_dynamic_name(head) {
+                MeasureElement::Dynamic(dynamic)
+            } else {
+                return Ok(None);
+            }
         }
     };
 
@@ -208,7 +211,13 @@ fn parse_barline_form(args: &[Sexpr]) -> CompileResult<BarlineSpec> {
             if args.len() < 3 {
                 return Err(CompileError::MissingField("ending number and action"));
             }
-            let number = crate::lang::note::parse_u32(&args[1])? as u8;
+            let number = u8::try_from(crate::lang::note::parse_u32(&args[1])?)
+                .map_err(|_| CompileError::UnknownForm("ending number exceeds 255".into()))?;
+            if number == 0 {
+                return Err(CompileError::UnknownForm(
+                    "ending number must be positive".into(),
+                ));
+            }
             let action_str = args[2]
                 .as_keyword()
                 .or_else(|| args[2].as_symbol())
@@ -290,59 +299,41 @@ pub fn classify_measure_element_public(sexpr: &Sexpr) -> CompileResult<Option<Me
 /// Compile a FermataMeasure AST to an IR Measure.
 ///
 /// This function:
-/// 1. Gathers all attributes (key, time, clef) into a single Attributes block
-/// 2. Emits the Attributes block first
-/// 3. Compiles other elements in source order
+/// Adjacent attributes are combined without moving them across musical events.
+/// Other elements are compiled in source order.
 pub fn compile_fermata_measure(measure: &FermataMeasure) -> CompileResult<Measure> {
     let mut ir_content: Vec<MusicDataElement> = Vec::new();
 
-    // Gather attributes (key, time, clef)
-    let mut keys: Vec<Key> = Vec::new();
-    let mut times: Vec<Time> = Vec::new();
-    let mut clefs: Vec<Clef> = Vec::new();
-    let mut has_attributes = false;
-
-    // First pass: collect attributes
+    let mut pending: Option<Attributes> = None;
     for element in &measure.content {
         match element {
             MeasureElement::Key(spec) => {
-                keys.push(compile_key_spec(spec)?);
-                has_attributes = true;
+                pending
+                    .get_or_insert_with(empty_attributes)
+                    .keys
+                    .push(compile_key_spec(spec)?);
+                continue;
             }
             MeasureElement::Time(spec) => {
-                times.push(compile_time_spec(spec)?);
-                has_attributes = true;
+                pending
+                    .get_or_insert_with(empty_attributes)
+                    .times
+                    .push(compile_time_spec(spec)?);
+                continue;
             }
             MeasureElement::Clef(spec) => {
-                clefs.push(compile_clef_spec(spec)?);
-                has_attributes = true;
+                pending
+                    .get_or_insert_with(empty_attributes)
+                    .clefs
+                    .push(compile_clef_spec(spec)?);
+                continue;
             }
             _ => {}
         }
-    }
-
-    // Emit attributes block first if we have any
-    if has_attributes {
-        let attributes = Attributes {
-            editorial: Editorial::default(),
-            divisions: Some(DEFAULT_DIVISIONS as u64),
-            keys,
-            times,
-            staves: None,
-            part_symbol: None,
-            instruments: None,
-            clefs,
-            staff_details: vec![],
-            transpose: vec![],
-            measure_styles: vec![],
-        };
-        ir_content.push(MusicDataElement::Attributes(Box::new(attributes)));
-    }
-
-    // Second pass: compile non-attribute elements in order
-    for element in &measure.content {
+        if let Some(attributes) = pending.take() {
+            ir_content.push(MusicDataElement::Attributes(Box::new(attributes)));
+        }
         match element {
-            // Skip attributes (already handled)
             MeasureElement::Key(_) | MeasureElement::Time(_) | MeasureElement::Clef(_) => continue,
 
             // Notes
@@ -398,9 +389,16 @@ pub fn compile_fermata_measure(measure: &FermataMeasure) -> CompileResult<Measur
             }
 
             // Barlines
+            MeasureElement::Barline(BarlineSpec::RepeatBoth) => {
+                let forward = compile_barline_spec(&BarlineSpec::RepeatForward)?;
+                let backward = compile_barline_spec(&BarlineSpec::RepeatBackward)?;
+                ir_content.insert(0, MusicDataElement::Barline(Box::new(forward)));
+                ir_content.push(MusicDataElement::Barline(Box::new(backward)));
+            }
             MeasureElement::Barline(barline_spec) => {
-                let barline = compile_barline_spec(barline_spec)?;
-                ir_content.push(MusicDataElement::Barline(Box::new(barline)));
+                ir_content.push(MusicDataElement::Barline(Box::new(compile_barline_spec(
+                    barline_spec,
+                )?)));
             }
 
             // Backup/Forward
@@ -424,12 +422,16 @@ pub fn compile_fermata_measure(measure: &FermataMeasure) -> CompileResult<Measur
 
             // These are handled by note.rs internally or not yet implemented
             MeasureElement::Slur(_) | MeasureElement::Tie(_) | MeasureElement::Fermata(_) => {
-                // Slurs, ties, and fermatas are typically attached to notes
-                // rather than being standalone measure elements
+                return Err(CompileError::UnknownForm(
+                    "standalone slur, tie or fermata must be attached to a note".into(),
+                ));
             }
         }
     }
 
+    if let Some(attributes) = pending {
+        ir_content.push(MusicDataElement::Attributes(Box::new(attributes)));
+    }
     Ok(Measure {
         number: measure
             .number
@@ -440,6 +442,22 @@ pub fn compile_fermata_measure(measure: &FermataMeasure) -> CompileResult<Measur
         width: None,
         content: ir_content,
     })
+}
+
+fn empty_attributes() -> Attributes {
+    Attributes {
+        editorial: Editorial::default(),
+        divisions: Some(DEFAULT_DIVISIONS as u64),
+        keys: vec![],
+        times: vec![],
+        staves: None,
+        part_symbol: None,
+        instruments: None,
+        clefs: vec![],
+        staff_details: vec![],
+        transpose: vec![],
+        measure_styles: vec![],
+    }
 }
 
 /// Compile a barline specification to an IR Barline.
@@ -470,24 +488,43 @@ fn compile_barline_spec(spec: &BarlineSpec) -> CompileResult<Barline> {
                 winged: None,
             }),
         ),
-        BarlineSpec::RepeatBoth => (
-            Some(BarStyle::HeavyHeavy),
-            None,
-            Some(Repeat {
-                direction: crate::ir::common::BackwardForward::Backward,
-                times: None,
-                winged: None,
-            }),
-        ),
-        BarlineSpec::Ending {
-            number: _,
-            action: _,
-        } => {
-            // Endings are more complex and would need additional IR support
-            (Some(BarStyle::Regular), None, None)
+        BarlineSpec::RepeatBoth => {
+            return Err(CompileError::UnknownForm(
+                "repeat-both requires two barlines".into(),
+            ));
         }
+        BarlineSpec::Ending { action, .. } => (
+            Some(BarStyle::Regular),
+            Some(match action {
+                EndingAction::Start => RightLeftMiddle::Left,
+                EndingAction::Stop | EndingAction::Discontinue => RightLeftMiddle::Right,
+            }),
+            None,
+        ),
     };
 
+    let ending = if let BarlineSpec::Ending { number, action } = spec {
+        if *number == 0 {
+            return Err(CompileError::UnknownForm(
+                "ending number must be positive".into(),
+            ));
+        }
+        Some(crate::ir::attributes::Ending {
+            r#type: match action {
+                EndingAction::Start => crate::ir::common::StartStopDiscontinue::Start,
+                EndingAction::Stop => crate::ir::common::StartStopDiscontinue::Stop,
+                EndingAction::Discontinue => crate::ir::common::StartStopDiscontinue::Discontinue,
+            },
+            number: number.to_string(),
+            text: None,
+            print_object: None,
+            end_length: None,
+            text_x: None,
+            text_y: None,
+        })
+    } else {
+        None
+    };
     Ok(Barline {
         location,
         bar_style,
@@ -496,7 +533,7 @@ fn compile_barline_spec(spec: &BarlineSpec) -> CompileResult<Barline> {
         segno: None,
         coda: None,
         fermatas: vec![],
-        ending: None,
+        ending,
         repeat,
     })
 }

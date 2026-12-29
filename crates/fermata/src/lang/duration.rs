@@ -54,7 +54,8 @@ pub fn parse_duration(s: &str) -> CompileResult<FermataDuration> {
 
     Ok(FermataDuration {
         base,
-        dots: dot_count as u8,
+        dots: u8::try_from(dot_count)
+            .map_err(|_| CompileError::InvalidDuration("too many duration dots".to_string()))?,
     })
 }
 
@@ -72,7 +73,7 @@ pub fn parse_duration_base(s: &str) -> CompileResult<DurationBase> {
         "q" | "quarter" | "crotchet" => Ok(DurationBase::Quarter),
         "8" | "eighth" | "quaver" => Ok(DurationBase::Eighth),
         "16" | "sixteenth" | "semiquaver" => Ok(DurationBase::Sixteenth),
-        "32" | "thirty-second" | "thirtysecond" | "demisemiquaver" => {
+        "32" | "32nd" | "thirty-second" | "thirtysecond" | "demisemiquaver" => {
             Ok(DurationBase::ThirtySecond)
         }
         "64" | "sixty-fourth" | "sixtyfourth" | "hemidemisemiquaver" => {
@@ -144,43 +145,70 @@ pub fn compile_duration_divisions_with(
     duration: &FermataDuration,
     divisions_per_quarter: PositiveDivisions,
 ) -> PositiveDivisions {
-    // Base duration relative to quarter note
-    let base_quarters = match duration.base {
-        DurationBase::Maxima => 32.0, // 8 whole notes = 32 quarters
-        DurationBase::Long => 16.0,   // 4 whole notes = 16 quarters
-        DurationBase::Breve => 8.0,   // 2 whole notes = 8 quarters
-        DurationBase::Whole => 4.0,   // 4 quarters
-        DurationBase::Half => 2.0,    // 2 quarters
-        DurationBase::Quarter => 1.0, // 1 quarter
-        DurationBase::Eighth => 0.5,
-        DurationBase::Sixteenth => 0.25,
-        DurationBase::ThirtySecond => 0.125,
-        DurationBase::SixtyFourth => 0.0625,
-        DurationBase::OneTwentyEighth => 0.03125,
-        DurationBase::TwoFiftySixth => 0.015625,
-        DurationBase::FiveTwelfth => 0.0078125,
-        DurationBase::OneThousandTwentyFourth => 0.00390625,
-    };
+    try_compile_duration_divisions_with(duration, divisions_per_quarter)
+        .expect("duration and divisions must be representable")
+}
 
-    // Apply dot multiplier: each dot adds half of the previous value
-    // dot_multiplier = 1 + 1/2 + 1/4 + ... = 2 - (1/2)^dots
-    let dot_multiplier = if duration.dots == 0 {
-        1.0
-    } else {
-        let mut multiplier = 1.0;
-        let mut add = 0.5;
-        for _ in 0..duration.dots {
-            multiplier += add;
-            add *= 0.5;
+/// Calculate elapsed divisions using checked arithmetic.
+///
+/// # Errors
+/// Returns a duration error for zero divisions or unrepresentable arithmetic.
+pub fn try_compile_duration_divisions_with(
+    duration: &FermataDuration,
+    divisions_per_quarter: PositiveDivisions,
+) -> Result<PositiveDivisions, crate::ir::duration::DurationError> {
+    crate::ir::duration::try_note_duration(
+        &compile_duration_type(&duration.base).value,
+        usize::from(duration.dots),
+        None,
+        divisions_per_quarter,
+    )
+}
+
+// Parse a duration in an optional positional slot, including dots tokenized
+// separately by the S-expression reader. Known options leave the slot empty.
+pub(super) fn optional_duration(
+    items: &[Sexpr],
+    options: &[&str],
+) -> CompileResult<(FermataDuration, usize)> {
+    let Some(first) = items.first() else {
+        return Ok((FermataDuration::default(), 0));
+    };
+    if first.as_keyword().is_some_and(|s| options.contains(&s)) {
+        return Ok((FermataDuration::default(), 0));
+    }
+    let text = first
+        .as_keyword()
+        .or_else(|| first.as_symbol())
+        .ok_or_else(|| {
+            CompileError::InvalidDuration(format!("expected duration, got {first:?}"))
+        })?;
+    let mut duration = parse_duration(text)?;
+    let mut consumed = 1;
+    while let Some(dots) = items.get(consumed).and_then(Sexpr::as_symbol) {
+        if dots.is_empty() || !dots.chars().all(|c| c == '.') {
+            break;
         }
-        multiplier
-    };
+        let count = u8::try_from(dots.len())
+            .map_err(|_| CompileError::InvalidDuration("too many duration dots".into()))?;
+        duration.dots = duration
+            .dots
+            .checked_add(count)
+            .ok_or_else(|| CompileError::InvalidDuration("too many duration dots".to_string()))?;
+        consumed += 1;
+    }
+    Ok((duration, consumed))
+}
 
-    let total_quarters = base_quarters * dot_multiplier;
-    let divisions = total_quarters * divisions_per_quarter as f64;
+#[cfg(test)]
+pub(super) fn is_duration_keyword(s: &str) -> bool {
+    let base = s.trim_start_matches(':').trim_end_matches('.');
+    parse_duration_base(base).is_ok()
+}
 
-    // Round to nearest integer (should be exact for standard durations)
-    divisions.round() as PositiveDivisions
+pub(super) fn checked_duration(duration: &FermataDuration) -> CompileResult<PositiveDivisions> {
+    try_compile_duration_divisions_with(duration, u64::from(DEFAULT_DIVISIONS))
+        .map_err(|e| CompileError::InvalidDuration(e.to_string()))
 }
 
 /// Parse a duration from an S-expression.

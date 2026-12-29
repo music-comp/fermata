@@ -132,8 +132,32 @@ pub fn compile_fermata_score(score: &FermataScore) -> CompileResult<ScorePartwis
     let mut ir_parts = Vec::new();
     let mut part_list_elements = Vec::new();
 
+    let mut ids = std::collections::HashSet::new();
+    for part in &score.parts {
+        if let Some(id) = &part.id {
+            if !ids.insert(id.clone()) {
+                return Err(super::error::CompileError::UnknownForm(format!(
+                    "duplicate part ID {id}"
+                )));
+            }
+        }
+    }
     for (index, fermata_part) in score.parts.iter().enumerate() {
-        let compiled = compile_fermata_part(fermata_part, index)?;
+        let mut part = fermata_part.clone();
+        if part.id.is_none() {
+            let mut number = index + 1;
+            loop {
+                let id = format!("P{number}");
+                if ids.insert(id.clone()) {
+                    part.id = Some(id);
+                    break;
+                }
+                number = number.checked_add(1).ok_or_else(|| {
+                    super::error::CompileError::UnknownForm("part ID space exhausted".into())
+                })?;
+            }
+        }
+        let compiled = compile_fermata_part(&part, index)?;
         part_list_elements.push(score_part_to_list_element(compiled.score_part));
         ir_parts.push(compiled.part);
     }

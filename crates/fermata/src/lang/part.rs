@@ -274,16 +274,6 @@ fn ensure_first_measure_has_attributes(measures: &mut [Measure]) {
 
     let first_measure = &mut measures[0];
 
-    // Check if first measure already has attributes
-    let has_attributes = first_measure
-        .content
-        .iter()
-        .any(|e| matches!(e, MusicDataElement::Attributes(_)));
-
-    if has_attributes {
-        return;
-    }
-
     // Create default attributes: treble clef, 4/4 time, C major
     let default_attributes = Attributes {
         editorial: Editorial::default(),
@@ -324,11 +314,26 @@ fn ensure_first_measure_has_attributes(measures: &mut [Measure]) {
         measure_styles: vec![],
     };
 
-    // Prepend attributes to measure content
-    first_measure.content.insert(
-        0,
-        MusicDataElement::Attributes(Box::new(default_attributes)),
-    );
+    // Only an initial attributes block describes the initial state.
+    if let Some(MusicDataElement::Attributes(attributes)) = first_measure.content.first_mut() {
+        if attributes.divisions.is_none() {
+            attributes.divisions = default_attributes.divisions;
+        }
+        if attributes.keys.is_empty() {
+            attributes.keys = default_attributes.keys;
+        }
+        if attributes.times.is_empty() {
+            attributes.times = default_attributes.times;
+        }
+        if attributes.clefs.is_empty() {
+            attributes.clefs = default_attributes.clefs;
+        }
+    } else {
+        first_measure.content.insert(
+            0,
+            MusicDataElement::Attributes(Box::new(default_attributes)),
+        );
+    }
 }
 
 #[cfg(test)]

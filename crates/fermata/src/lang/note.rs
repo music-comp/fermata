@@ -9,11 +9,9 @@ use crate::ir::notation::{
     OrnamentWithAccidentals, Ornaments, Slur, StrongAccent, Tied, Turn,
 };
 use crate::ir::note::{FullNote, Note, NoteContent, PitchRestUnpitched, Rest, Tie};
-use crate::lang::ast::{
-    Articulation, FermataDuration, FermataNote, FermataRest, Ornament, StemDirection,
-};
-use crate::lang::defaults::DEFAULT_DIVISIONS;
-use crate::lang::duration::{compile_dots, compile_duration_divisions_with, compile_duration_type};
+use crate::lang::ast::{Articulation, FermataNote, FermataRest, Ornament, StemDirection};
+
+use crate::lang::duration::{checked_duration, compile_dots, compile_duration_type};
 use crate::lang::error::{CompileError, CompileResult};
 use crate::lang::pitch::{compile_pitch, parse_pitch_str};
 use crate::sexpr::Sexpr;
@@ -70,21 +68,26 @@ pub fn parse_note_form(items: &[Sexpr]) -> CompileResult<FermataNote> {
         CompileError::InvalidNote(format!("expected pitch symbol, got {:?}", items[0]))
     })?)?;
 
-    // Second item is duration (if present and is a keyword/symbol)
-    let (duration, remaining_start) = if items.len() > 1 {
-        if let Some(dur_str) = items[1].as_keyword().or_else(|| items[1].as_symbol()) {
-            // Check if it's a duration keyword (starts with a duration char or is a duration word)
-            if is_duration_keyword(dur_str) {
-                (crate::lang::duration::parse_duration(dur_str)?, 2)
-            } else {
-                (FermataDuration::default(), 1)
-            }
-        } else {
-            (FermataDuration::default(), 1)
-        }
-    } else {
-        (FermataDuration::default(), 1)
-    };
+    let (duration, consumed) = super::duration::optional_duration(
+        &items[1..],
+        &[
+            "voice",
+            "staff",
+            "stem",
+            "tie",
+            "slur",
+            "staccato",
+            "accent",
+            "tenuto",
+            "marcato",
+            "staccatissimo",
+            "spiccato",
+            "trill",
+            "mordent",
+            "turn",
+        ],
+    )?;
+    let remaining_start = 1 + consumed;
 
     // Parse remaining keyword arguments
     let mut voice: Option<u32> = None;
@@ -114,7 +117,9 @@ pub fn parse_note_form(items: &[Sexpr]) -> CompileResult<FermataNote> {
                             "missing :staff value".to_string(),
                         ));
                     }
-                    staff = Some(parse_u32(&items[i + 1])?);
+                    let number = parse_u32(&items[i + 1])?;
+                    checked_staff(Some(number))?;
+                    staff = Some(number);
                     i += 2;
                 }
                 "stem" => {
@@ -201,42 +206,14 @@ pub fn parse_note_form(items: &[Sexpr]) -> CompileResult<FermataNote> {
     })
 }
 
-/// Check if a string looks like a duration keyword.
+#[cfg(test)]
 fn is_duration_keyword(s: &str) -> bool {
-    let s = s.trim_start_matches(':');
-    let s = s.trim_end_matches('.');
-    matches!(
-        s.to_lowercase().as_str(),
-        "q" | "h"
-            | "w"
-            | "8"
-            | "16"
-            | "32"
-            | "64"
-            | "128"
-            | "256"
-            | "512"
-            | "1024"
-            | "quarter"
-            | "half"
-            | "whole"
-            | "eighth"
-            | "sixteenth"
-            | "crotchet"
-            | "minim"
-            | "semibreve"
-            | "quaver"
-            | "semiquaver"
-            | "breve"
-            | "long"
-            | "maxima"
-    )
+    super::duration::is_duration_keyword(s)
 }
 
 /// Compile a FermataNote to an IR Note.
 pub fn compile_fermata_note(note: &FermataNote) -> CompileResult<Note> {
     let ir_pitch = compile_pitch(&note.pitch)?;
-    let divisions = DEFAULT_DIVISIONS as u64;
 
     // Build ties
     let ties = compile_ties(note.tie);
@@ -257,7 +234,7 @@ pub fn compile_fermata_note(note: &FermataNote) -> CompileResult<Note> {
                 chord: false,
                 content: PitchRestUnpitched::Pitch(ir_pitch),
             },
-            duration: compile_duration_divisions_with(&note.duration, divisions),
+            duration: checked_duration(&note.duration)?,
             ties,
         },
         instrument: vec![],
@@ -268,10 +245,43 @@ pub fn compile_fermata_note(note: &FermataNote) -> CompileResult<Note> {
         time_modification: None,
         stem: note.stem.map(compile_stem_ir),
         notehead: None,
-        staff: note.staff.map(|s| s as u16),
+        staff: checked_staff(note.staff)?,
         beams: vec![],
         notations,
-        lyrics: vec![],
+        lyrics: note
+            .lyric
+            .as_ref()
+            .map(|lyric| {
+                use crate::ir::lyric::{Lyric, LyricContent, Syllabic, TextElementData};
+                let syllabic = match lyric.syllabic {
+                    crate::lang::ast::Syllabic::Single => Syllabic::Single,
+                    crate::lang::ast::Syllabic::Begin => Syllabic::Begin,
+                    crate::lang::ast::Syllabic::Middle => Syllabic::Middle,
+                    crate::lang::ast::Syllabic::End => Syllabic::End,
+                };
+                Lyric {
+                    number: lyric.verse.map(|v| v.to_string()),
+                    name: None,
+                    justify: None,
+                    placement: None,
+                    print_object: None,
+                    content: LyricContent::Syllable {
+                        syllabic: Some(syllabic),
+                        text: TextElementData {
+                            value: lyric.text.clone(),
+                            font: Default::default(),
+                            color: None,
+                            lang: None,
+                        },
+                        extensions: vec![],
+                        extend: None,
+                    },
+                    end_line: false,
+                    end_paragraph: false,
+                }
+            })
+            .into_iter()
+            .collect(),
     })
 }
 
@@ -285,7 +295,8 @@ pub fn parse_u32(sexpr: &Sexpr) -> CompileResult<u32> {
                     n
                 )));
             }
-            Ok(*n as u32)
+            u32::try_from(*n)
+                .map_err(|_| CompileError::InvalidNote(format!("integer {n} exceeds u32")))
         }
         Sexpr::Symbol(s) => s
             .parse()
@@ -295,6 +306,18 @@ pub fn parse_u32(sexpr: &Sexpr) -> CompileResult<u32> {
             sexpr
         ))),
     }
+}
+
+/// Validate a DSL staff number before conversion to the IR range.
+pub(super) fn checked_staff(staff: Option<u32>) -> CompileResult<Option<u16>> {
+    staff
+        .map(|n| {
+            u16::try_from(n)
+                .ok()
+                .filter(|&v| v > 0)
+                .ok_or_else(|| CompileError::InvalidNote(format!("staff {n} must be in 1..=65535")))
+        })
+        .transpose()
 }
 
 /// Parse stem direction from an S-expression.
@@ -444,10 +467,27 @@ pub fn compile_notations(note: &FermataNote) -> CompileResult<Vec<Notations>> {
         })));
     }
 
+    if let Some(ornaments) = compile_ornaments(&note.ornaments) {
+        content.push(ornaments);
+    }
+
+    // Return notations if we have any content
+    if content.is_empty() {
+        Ok(vec![])
+    } else {
+        Ok(vec![Notations {
+            print_object: None,
+            content,
+            editorial: Default::default(),
+        }])
+    }
+}
+
+/// Compile ornaments shared by notes and chords.
+pub(super) fn compile_ornaments(ornaments: &[Ornament]) -> Option<NotationContent> {
     // Add ornaments
-    if !note.ornaments.is_empty() {
-        let ornament_elements: Vec<OrnamentWithAccidentals> = note
-            .ornaments
+    if !ornaments.is_empty() {
+        let ornament_elements: Vec<OrnamentWithAccidentals> = ornaments
             .iter()
             .map(|o| {
                 let ornament = match o {
@@ -480,20 +520,11 @@ pub fn compile_notations(note: &FermataNote) -> CompileResult<Vec<Notations>> {
             })
             .collect();
 
-        content.push(NotationContent::Ornaments(Box::new(Ornaments {
+        Some(NotationContent::Ornaments(Box::new(Ornaments {
             content: ornament_elements,
-        })));
-    }
-
-    // Return notations if we have any content
-    if content.is_empty() {
-        Ok(vec![])
+        })))
     } else {
-        Ok(vec![Notations {
-            print_object: None,
-            content,
-            editorial: Default::default(),
-        }])
+        None
     }
 }
 
@@ -547,20 +578,8 @@ pub fn parse_note_form_to_ast(items: &[Sexpr]) -> CompileResult<FermataNote> {
 /// - duration: :q, :h, :w, :8, etc.
 /// - keywords: :voice N, :staff N, :measure
 pub fn parse_rest_form(items: &[Sexpr]) -> CompileResult<FermataRest> {
-    // First item is duration (if present and is a keyword/symbol)
-    let (duration, remaining_start) = if !items.is_empty() {
-        if let Some(dur_str) = items[0].as_keyword().or_else(|| items[0].as_symbol()) {
-            if is_duration_keyword(dur_str) {
-                (crate::lang::duration::parse_duration(dur_str)?, 1)
-            } else {
-                (FermataDuration::default(), 0)
-            }
-        } else {
-            (FermataDuration::default(), 0)
-        }
-    } else {
-        (FermataDuration::default(), 0)
-    };
+    let (duration, remaining_start) =
+        super::duration::optional_duration(items, &["voice", "staff", "measure"])?;
 
     // Parse remaining keyword arguments
     let mut voice: Option<u32> = None;
@@ -586,7 +605,9 @@ pub fn parse_rest_form(items: &[Sexpr]) -> CompileResult<FermataRest> {
                             "missing :staff value".to_string(),
                         ));
                     }
-                    staff = Some(parse_u32(&items[i + 1])?);
+                    let number = parse_u32(&items[i + 1])?;
+                    checked_staff(Some(number))?;
+                    staff = Some(number);
                     i += 2;
                 }
                 "measure" => {
@@ -620,8 +641,6 @@ pub fn parse_rest_form_to_ast(items: &[Sexpr]) -> CompileResult<FermataRest> {
 
 /// Compile a FermataRest to an IR Note (with Rest content).
 pub fn compile_fermata_rest(rest: &FermataRest) -> CompileResult<Note> {
-    let divisions = DEFAULT_DIVISIONS as u64;
-
     let ir_rest = Rest {
         measure: if rest.measure_rest {
             Some(YesNo::Yes)
@@ -645,7 +664,7 @@ pub fn compile_fermata_rest(rest: &FermataRest) -> CompileResult<Note> {
                 chord: false,
                 content: PitchRestUnpitched::Rest(ir_rest),
             },
-            duration: compile_duration_divisions_with(&rest.duration, divisions),
+            duration: checked_duration(&rest.duration)?,
             ties: vec![],
         },
         instrument: vec![],
@@ -656,7 +675,7 @@ pub fn compile_fermata_rest(rest: &FermataRest) -> CompileResult<Note> {
         time_modification: None,
         stem: None,
         notehead: None,
-        staff: rest.staff.map(|s| s as u16),
+        staff: checked_staff(rest.staff)?,
         beams: vec![],
         notations: vec![],
         lyrics: vec![],
@@ -667,7 +686,9 @@ pub fn compile_fermata_rest(rest: &FermataRest) -> CompileResult<Note> {
 mod tests {
     use super::*;
     use crate::ir::pitch::Step as IrStep;
+    use crate::lang::ast::FermataDuration;
     use crate::lang::ast::{FermataPitch, PitchStep};
+    use crate::lang::defaults::DEFAULT_DIVISIONS;
 
     // === parse_u32 tests ===
 

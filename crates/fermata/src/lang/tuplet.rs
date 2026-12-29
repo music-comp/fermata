@@ -136,6 +136,16 @@ pub fn parse_tuplet_form(items: &[Sexpr]) -> CompileResult<FermataTuplet> {
 /// - Symbol("3"), Symbol("2") or Integer(3), Integer(2) - separate values
 /// - Just "3" or Integer(3) - implies normal=2 for triplets
 fn parse_ratio(items: &[Sexpr]) -> CompileResult<(u32, u32, usize)> {
+    let (actual, normal, consumed) = parse_ratio_parts(items)?;
+    if actual == 0 || normal == 0 {
+        return Err(CompileError::InvalidTuplet {
+            reason: "ratio terms must be positive".into(),
+        });
+    }
+    Ok((actual, normal, consumed))
+}
+
+fn parse_ratio_parts(items: &[Sexpr]) -> CompileResult<(u32, u32, usize)> {
     if items.is_empty() {
         return Err(CompileError::InvalidTuplet {
             reason: "missing ratio".to_string(),
@@ -174,7 +184,11 @@ fn parse_ratio(items: &[Sexpr]) -> CompileResult<(u32, u32, usize)> {
                 }
             }
             // Just one number - assume triplet (3:2)
-            let normal = if actual == 3 { 2 } else { actual - 1 };
+            let normal = if actual == 3 {
+                2
+            } else {
+                actual.saturating_sub(1)
+            };
             return Ok((actual, normal, 1));
         }
     }
@@ -186,7 +200,17 @@ fn parse_ratio(items: &[Sexpr]) -> CompileResult<(u32, u32, usize)> {
                 reason: "actual value must be positive".to_string(),
             });
         }
-        let actual = *actual as u32;
+        let actual = u32::try_from(*actual).map_err(|_| CompileError::InvalidTuplet {
+            reason: "actual value exceeds u32".into(),
+        })?;
+        // The text lexer represents 3:2 as Integer(3), Keyword("2").
+        if let Some(normal) = items
+            .get(1)
+            .and_then(|s| s.as_keyword())
+            .and_then(|s| s.parse::<u32>().ok())
+        {
+            return Ok((actual, normal, 2));
+        }
 
         // Check if next item is the normal value
         if items.len() > 1 {
@@ -195,7 +219,11 @@ fn parse_ratio(items: &[Sexpr]) -> CompileResult<(u32, u32, usize)> {
             }
         }
         // Default normal value
-        let normal = if actual == 3 { 2 } else { actual - 1 };
+        let normal = if actual == 3 {
+            2
+        } else {
+            actual.saturating_sub(1)
+        };
         return Ok((actual, normal, 1));
     }
 
@@ -211,55 +239,76 @@ fn parse_ratio(items: &[Sexpr]) -> CompileResult<(u32, u32, usize)> {
 /// - First note gets Tuplet notation with type=Start
 /// - Last note gets Tuplet notation with type=Stop
 pub fn compile_fermata_tuplet(tuplet: &FermataTuplet) -> CompileResult<Vec<Note>> {
+    if tuplet.actual == 0 || tuplet.normal == 0 || tuplet.notes.is_empty() {
+        return Err(CompileError::InvalidTuplet {
+            reason: "positive ratio and at least one event required".into(),
+        });
+    }
     let time_modification = TimeModification {
         actual_notes: tuplet.actual,
         normal_notes: tuplet.normal,
         normal_type: None,
         normal_dots: 0,
     };
-
     let mut all_notes: Vec<Note> = Vec::new();
-
-    for (idx, element) in tuplet.notes.iter().enumerate() {
-        let is_first = idx == 0;
-        let is_last = idx == tuplet.notes.len() - 1;
-
-        // Compile the element to notes
+    let mut last_event = 0;
+    for element in &tuplet.notes {
+        // Unsupported nested tuplets are rejected by compile_measure_element.
         let mut notes = compile_measure_element(element)?;
-
-        // Apply time modification and tuplet notation to each note
         for note in &mut notes {
-            // Apply time modification
-            note.time_modification = Some(time_modification.clone());
-
-            // Add tuplet notation for first and last
-            if is_first || is_last {
-                let tuplet_notation = create_tuplet_notation(
-                    if is_first {
-                        StartStop::Start
-                    } else {
-                        StartStop::Stop
-                    },
-                    tuplet.actual,
-                    tuplet.normal,
-                );
-
-                // Add to existing notations or create new
-                if note.notations.is_empty() {
-                    note.notations.push(Notations {
-                        print_object: None,
-                        content: vec![NotationContent::Tuplet(Box::new(tuplet_notation))],
-                        editorial: Default::default(),
+            let note_type = note
+                .r#type
+                .as_ref()
+                .ok_or_else(|| CompileError::InvalidTuplet {
+                    reason: "tuplet event requires a note type".into(),
+                })?;
+            let duration = crate::ir::duration::try_note_duration(
+                &note_type.value,
+                note.dots.len(),
+                Some(&time_modification),
+                u64::from(crate::lang::defaults::DEFAULT_DIVISIONS),
+            )
+            .map_err(|e| CompileError::InvalidTuplet {
+                reason: e.to_string(),
+            })?;
+            match &mut note.content {
+                crate::ir::note::NoteContent::Regular { duration: d, .. }
+                | crate::ir::note::NoteContent::Cue { duration: d, .. } => *d = duration,
+                _ => {
+                    return Err(CompileError::InvalidTuplet {
+                        reason: "unsupported grace event".into(),
                     });
-                } else {
-                    note.notations[0]
-                        .content
-                        .push(NotationContent::Tuplet(Box::new(tuplet_notation)));
                 }
             }
+            note.time_modification = Some(time_modification.clone());
         }
-
+        last_event = all_notes.len();
         all_notes.extend(notes);
+    }
+    let last = last_event;
+    for (index, note) in all_notes.iter_mut().enumerate() {
+        for (at_boundary, action) in [
+            (index == 0, StartStop::Start),
+            (index == last, StartStop::Stop),
+        ] {
+            if !at_boundary {
+                continue;
+            }
+            let notation = NotationContent::Tuplet(Box::new(create_tuplet_notation(
+                action,
+                tuplet.actual,
+                tuplet.normal,
+            )));
+            if let Some(first) = note.notations.first_mut() {
+                first.content.push(notation);
+            } else {
+                note.notations.push(Notations {
+                    print_object: None,
+                    content: vec![notation],
+                    editorial: Default::default(),
+                });
+            }
+        }
     }
 
     Ok(all_notes)

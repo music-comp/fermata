@@ -116,8 +116,7 @@ impl CompileOptions {
 ///
 /// Returns [`CompileError`] if the source contains syntax errors or invalid constructs.
 pub fn parse(source: &str) -> CompileResult<Score> {
-    let sexpr = sexpr::parser::parse(source)?;
-    lang::score::parse_score_to_ast(&sexpr)
+    lang::parse(source)
 }
 
 /// Compile an AST to the specified output format.

@@ -18,32 +18,29 @@ pub const DEFAULT_STAFF: u32 = 1;
 pub const DEFAULT_MUSICXML_VERSION: &str = "4.0";
 
 /// Calculate divisions value for a duration
+/// Calculate divisions using the shared checked duration policy.
+///
+/// # Panics
+/// Panics if the result exceeds the supported arithmetic capacity.
 pub fn duration_to_divisions(note_type: NoteTypeValue, dots: u8) -> u32 {
-    let base = match note_type {
-        NoteTypeValue::Maxima => DEFAULT_DIVISIONS * 32,
-        NoteTypeValue::Long => DEFAULT_DIVISIONS * 16,
-        NoteTypeValue::Breve => DEFAULT_DIVISIONS * 8,
-        NoteTypeValue::Whole => DEFAULT_DIVISIONS * 4,
-        NoteTypeValue::Half => DEFAULT_DIVISIONS * 2,
-        NoteTypeValue::Quarter => DEFAULT_DIVISIONS,
-        NoteTypeValue::Eighth => DEFAULT_DIVISIONS / 2,
-        NoteTypeValue::N16th => DEFAULT_DIVISIONS / 4,
-        NoteTypeValue::N32nd => DEFAULT_DIVISIONS / 8,
-        NoteTypeValue::N64th => DEFAULT_DIVISIONS / 16,
-        NoteTypeValue::N128th => DEFAULT_DIVISIONS / 32,
-        NoteTypeValue::N256th => DEFAULT_DIVISIONS / 64,
-        NoteTypeValue::N512th => DEFAULT_DIVISIONS / 128,
-        NoteTypeValue::N1024th => DEFAULT_DIVISIONS / 256,
-    };
+    try_duration_to_divisions(note_type, dots).expect("duration must be representable")
+}
 
-    // Apply dots: each dot adds half of the previous value
-    let mut total = base;
-    let mut dot_value = base / 2;
-    for _ in 0..dots {
-        total += dot_value;
-        dot_value /= 2;
-    }
-    total
+/// Calculate divisions with checked arithmetic and nearest rounding.
+///
+/// # Errors
+/// Returns an error when the duration exceeds the supported capacity.
+pub fn try_duration_to_divisions(
+    note_type: NoteTypeValue,
+    dots: u8,
+) -> Result<u32, crate::ir::duration::DurationError> {
+    let result = crate::ir::duration::try_note_duration(
+        &note_type,
+        usize::from(dots),
+        None,
+        u64::from(DEFAULT_DIVISIONS),
+    )?;
+    u32::try_from(result).map_err(|_| crate::ir::duration::DurationError::ArithmeticOverflow)
 }
 
 /// Compute the fifths value for a key signature
@@ -90,7 +87,7 @@ pub fn key_to_fifths(root: PitchStep, root_alter: Option<PitchAlter>, mode: &str
 
 /// Generate a part ID from index
 pub fn generate_part_id(index: usize) -> String {
-    format!("P{}", index + 1)
+    format!("P{}", index as u128 + 1)
 }
 
 #[cfg(test)]
@@ -219,18 +216,12 @@ mod tests {
 
     #[test]
     fn test_duration_to_divisions_512th() {
-        assert_eq!(
-            duration_to_divisions(NoteTypeValue::N512th, 0),
-            DEFAULT_DIVISIONS / 128
-        );
+        assert_eq!(duration_to_divisions(NoteTypeValue::N512th, 0), 8);
     }
 
     #[test]
     fn test_duration_to_divisions_1024th() {
-        assert_eq!(
-            duration_to_divisions(NoteTypeValue::N1024th, 0),
-            DEFAULT_DIVISIONS / 256
-        );
+        assert_eq!(duration_to_divisions(NoteTypeValue::N1024th, 0), 4);
     }
 
     #[test]
