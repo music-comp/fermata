@@ -1,0 +1,45 @@
+Local 0.3.0 release verification b696b59df7112ca6c8b5fd49e7ab62f156a69ce1
+optimized cargo test --workspace --locked --release --all-features
+    Finished `release` profile [optimized] target(s) in 19.48s
+test result: ok. 4100 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.75s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 62 passed; 0 failed; 16 ignored; 0 measured; 0 filtered out; finished in 0.06s
+/Users/oubiwann/.cargo/bin/cargo-outdated
+/Users/oubiwann/.cargo/bin/cargo-binstall
+check-deps make check-deps
+package cargo package --offline --locked -p fermata
+    Packaged 98 files, 3.5MiB (464.2KiB compressed)
+   Verifying fermata v0.3.0 (/Users/oubiwann/lab/music-comp/fermata/crates/fermata)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.58s
+package-inspect python3 /private/tmp/fermata-p03.JviAKS/package.py
+SHA b696b59df7112ca6c8b5fd49e7ab62f156a69ce1 files 98 crate bytes 475336 sha256 140ced4ea8d90014aa10a2833702dc85b8adf0ffcfdc04549ef2e1398174b32f
+Package has original manifest, matching licenses, README, Rust source, tests and banner.
+dry-run make publish-dry-run
+    Packaged 98 files, 3.5MiB (464.2KiB compressed)
+   Verifying fermata v0.3.0 (/Users/oubiwann/lab/music-comp/fermata/crates/fermata)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.08s
+   Uploading fermata v0.3.0 (/Users/oubiwann/lab/music-comp/fermata/crates/fermata)
+warning: aborting upload due to dry run
+package-recheck python3 /private/tmp/fermata-p03.JviAKS/package.py
+SHA b696b59df7112ca6c8b5fd49e7ab62f156a69ce1 files 98 crate bytes 475336 sha256 140ced4ea8d90014aa10a2833702dc85b8adf0ffcfdc04549ef2e1398174b32f
+Package has original manifest, matching licenses, README, Rust source, tests and banner.
+packaged-default cargo test --locked --offline --manifest-path target/package/fermata-0.3.0/Cargo.toml --target-dir /private/tmp/fermata-p03.JviAKS/release-b696b59/package-target
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 31.22s
+test result: ok. 4101 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.56s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 62 passed; 0 failed; 16 ignored; 0 measured; 0 filtered out; finished in 0.03s
+packaged-render cargo check --locked --offline --manifest-path target/package/fermata-0.3.0/Cargo.toml --target-dir /private/tmp/fermata-p03.JviAKS/release-b696b59/package-target --all-features
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 31.99s
+packaged-cli cargo build --locked --offline --manifest-path target/package/fermata-0.3.0/Cargo.toml --target-dir /private/tmp/fermata-p03.JviAKS/release-b696b59/package-target
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+fermata 0.3.0
+14 show JSON topic controls passed
+README scale, XML structure, editable round trip and structural inspection passed
+Triplet timing, eight invalid language checks and four invalid/lossy XML cases passed
+Local verification complete for b696b59df7112ca6c8b5fd49e7ab62f156a69ce1

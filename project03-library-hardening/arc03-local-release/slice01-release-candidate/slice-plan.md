@@ -13,3 +13,5 @@ Required checks and release boundary are in the prompt/ledger. Native build targ
 2026.12.28 · Closed technically at e1afc62 after independent artifact/source/gate review and local annotated 0.3.0 verification. All owning rows done; publication held and Operator project acceptance pending. Initial prospective intake and scope clarification preserved.
 
 Post-acceptance continuation, 2026.12.28: Project03 accepted at 7077db4 and primary pushed main/planning under explicit Operator authority. Initial actual CI failed; current focused correction/release gates are tracked in [post-acceptance-release.md](post-acceptance-release.md), issued packet [iteration02](cc-prompt-iteration02.md). Original e1afc62 technical acceptance and rows above remain historical, not a claim that corrected CI/release is complete.
+
+2026.12.28 · Post-acceptance scope addendum iteration03 records prior primary authorization and returned b696b59 metadata correction. Current local correction independently accepted; F004/F005 actual full CI/release continuation remain open in post-acceptance-release.md. No historical source/tag/artifact identity overwritten.

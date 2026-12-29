@@ -1,0 +1,63 @@
+Tue Dec 29 01:43:44 UTC 2026
+candidate b696b59df7112ca6c8b5fd49e7ab62f156a69ce1
+rustc 1.95.0 (59807616e 2026-04-14)
+binary: rustc
+commit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860
+commit-date: 2026-04-14
+host: aarch64-apple-darwin
+release: 1.95.0
+LLVM version: 22.1.2
+cargo 1.95.0 (f2d3ce0bd 2026-03-21)
+
+help  make help
+
+lint  make lint
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 23.12s
+
+test  make test
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 24.28s
+test result: ok. 4100 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.80s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 62 passed; 0 failed; 16 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+baseline  cargo check --locked --workspace
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.65s
+
+default  cargo test --locked --workspace --no-default-features
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 20.03s
+test result: ok. 4101 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 62 passed; 0 failed; 16 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+docs  env RUSTDOCFLAGS=-D\ warnings cargo doc --locked --workspace --all-features --no-deps
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.23s
+
+coverage  make coverage
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 31.31s
+test result: ok. 4101 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+TOTAL                                    103092              6761    93.44%        6601               619    90.62%       72240              2631    96.36%           0                 0         -
+
+msrv  cargo +1.85.0 check --locked --workspace --no-default-features
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 17.33s
+
+render  cargo +1.87.0 check --locked --workspace --all-features
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 16.99s
+
+cli  cargo build --locked --workspace
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.73s
+
+smoke  python3 /private/tmp/fermata-p03.JviAKS/smoke.py /private/tmp/fermata-p03.JviAKS/gate-b696b59/fresh-target/debug/fermata
+fermata 0.3.0
+14 show JSON topic controls passed
+README scale, XML structure, editable round trip and structural inspection passed
+Triplet timing, eight invalid language checks and four invalid/lossy XML cases passed
+
+controls  python3 /private/tmp/fermata-p03.JviAKS/gates.py
+32 inert release and build control cases passed
+All local composition checks passed for b696b59df7112ca6c8b5fd49e7ab62f156a69ce1

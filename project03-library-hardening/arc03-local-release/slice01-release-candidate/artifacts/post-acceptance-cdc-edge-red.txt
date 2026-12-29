@@ -1,0 +1,10 @@
+credit-link: preserved=false
+credit-bookmark: preserved=false
+other-appearance: preserved=false
+<lyric/>: lyric_count=0, verse=None
+<lyric></lyric>: lyric_count=1, verse=None
+<lyric number="4" name="verse four"/>: lyric_count=0, verse=None
+
+thread 'main' (32382470) panicked at /Users/oubiwann/lab/music-comp/fermata/.worktrees/planning/project03-library-hardening/arc03-local-release/slice01-release-candidate/artifacts/reproducers/post-acceptance-emitter-edges.rs:40:5:
+populated modeled value silently omitted
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

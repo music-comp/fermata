@@ -1,0 +1,6 @@
+credit-link: explicit error: Invalid IR data: unsupported credit link
+credit-bookmark: explicit error: Invalid IR data: unsupported credit bookmark
+other-appearance: preserved=true
+<lyric/>: lyric_count=1, verse=None
+<lyric></lyric>: lyric_count=1, verse=None
+<lyric number="4" name="verse four"/>: lyric_count=1, verse=Some("verse four")

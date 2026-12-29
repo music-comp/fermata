@@ -1,0 +1,10 @@
+Actual corrected CI job 162178526674, run 52427499189, source b696b59. Excerpt from primary retained job output, read independently by CDC.
+
+2026-12-29T01:44:44.8870243Z info: latest update on 2026-12-24 for version 1.101.0 (4fe83d837 2026-12-22)
+2026-12-29T01:44:55.4594929Z   stable-x86_64-unknown-linux-gnu updated - rustc 1.101.0 (4fe83d837 2026-12-22) (from rustc 1.100.1 (20ddd0171 2026-11-25))
+2026-12-29T01:44:55.5188611Z   stable-x86_64-unknown-linux-gnu unchanged - rustc 1.101.0 (4fe83d837 2026-12-22)
+2026-12-29T01:44:55.6572126Z rustc 1.101.0 (4fe83d837 2026-12-22)
+2026-12-29T01:44:55.6574234Z release: 1.101.0
+2026-12-29T01:44:55.8762432Z cargo-llvm-cov 0.9.4
+2026-12-29T01:45:19.9747967Z test result: ok. 4101 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+2026-12-29T01:45:20.0574209Z TOTAL                                69132              5079    92.65%        6152               618    89.95%       61546              2824    95.41%           0                 0         -
