@@ -55,7 +55,28 @@ pub(crate) fn emit_attributes(w: &mut XmlWriter, attrs: &Attributes) -> Result<(
             .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
     }
 
-    // part-symbol - skipped for now
+    if let Some(ref symbol) = attrs.part_symbol {
+        use crate::ir::attributes::GroupSymbolValue;
+        let mut elem =
+            super::note::position_attrs(ElementBuilder::new("part-symbol"), &symbol.position)
+                .optional_attr("top-staff", &symbol.top_staff)
+                .optional_attr("bottom-staff", &symbol.bottom_staff);
+        if let Some(ref color) = symbol.color {
+            elem = elem.attr("color", color);
+        }
+        w.write_start(elem)
+            .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+        w.write_text(match symbol.value {
+            GroupSymbolValue::None => "none",
+            GroupSymbolValue::Brace => "brace",
+            GroupSymbolValue::Line => "line",
+            GroupSymbolValue::Bracket => "bracket",
+            GroupSymbolValue::Square => "square",
+        })
+        .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+        w.end_element("part-symbol")
+            .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+    }
 
     // instruments
     if let Some(instruments) = attrs.instruments {
@@ -68,14 +89,98 @@ pub(crate) fn emit_attributes(w: &mut XmlWriter, attrs: &Attributes) -> Result<(
         emit_clef(w, clef)?;
     }
 
-    // staff-details* - skipped for now
+    for details in &attrs.staff_details {
+        use crate::ir::attributes::StaffType;
+        if !details.staff_tuning.is_empty() {
+            return Err(EmitError::InvalidData(
+                "unsupported staff-details/staff-tuning".into(),
+            ));
+        }
+        let mut elem =
+            ElementBuilder::new("staff-details").optional_attr("number", &details.number);
+        if let Some(staff_type) = details.staff_type {
+            elem = elem.attr(
+                "staff-type",
+                match staff_type {
+                    StaffType::Ossia => "ossia",
+                    StaffType::Editorial => "editorial",
+                    StaffType::Cue => "cue",
+                    StaffType::Regular => "regular",
+                    StaffType::Alternate => "alternate",
+                },
+            );
+        }
+        w.write_start(elem)
+            .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+        if let Some(value) = details.staff_lines {
+            w.text_element("staff-lines", &value.to_string())
+                .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+        }
+        if let Some(value) = details.capo {
+            w.text_element("capo", &value.to_string())
+                .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+        }
+        if let Some(value) = details.staff_size {
+            w.text_element("staff-size", &value.to_string())
+                .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+        }
+        w.end_element("staff-details")
+            .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+    }
 
     // transpose*
     for transpose in &attrs.transpose {
         emit_transpose(w, transpose)?;
     }
 
-    // measure-style* - skipped for now
+    for style in &attrs.measure_styles {
+        use crate::ir::attributes::MeasureStyleContent;
+        w.write_start(ElementBuilder::new("measure-style").optional_attr("number", &style.number))
+            .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+        match &style.content {
+            MeasureStyleContent::MultipleRest { count, use_symbols } => {
+                let mut elem = ElementBuilder::new("multiple-rest");
+                if let Some(value) = use_symbols {
+                    elem = elem.attr("use-symbols", yes_no_to_string(value));
+                }
+                w.write_start(elem)
+                    .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+                w.write_text(&count.to_string())
+                    .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+                w.end_element("multiple-rest")
+                    .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+            }
+            MeasureStyleContent::MeasureRepeat { r#type, slashes }
+            | MeasureStyleContent::BeatRepeat { r#type, slashes } => {
+                let name = if matches!(&style.content, MeasureStyleContent::MeasureRepeat { .. }) {
+                    "measure-repeat"
+                } else {
+                    "beat-repeat"
+                };
+                let elem = ElementBuilder::new(name)
+                    .attr("type", super::helpers::start_stop_to_string(r#type));
+                w.write_start(elem)
+                    .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+                if let Some(value) = slashes {
+                    w.write_text(&value.to_string())
+                        .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+                }
+                w.end_element(name)
+                    .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+            }
+            MeasureStyleContent::Slash { r#type, use_stems } => {
+                let mut elem = ElementBuilder::new("slash")
+                    .attr("type", super::helpers::start_stop_to_string(r#type));
+                if let Some(value) = use_stems {
+                    elem = elem.attr("use-stems", yes_no_to_string(value));
+                }
+                w.empty_element_with_attrs(elem)
+                    .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+            }
+        }
+        w.end_element("measure-style")
+            .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+    }
 
     w.end_element("attributes")
         .map_err(|e| EmitError::XmlWrite(e.to_string()))?;

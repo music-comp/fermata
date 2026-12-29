@@ -169,8 +169,29 @@ pub(crate) fn emit_direction_type(w: &mut XmlWriter, dt: &DirectionType) -> Resu
         DirectionTypeContent::Dashes(dashes) => {
             emit_dashes(w, dashes)?;
         }
-        DirectionTypeContent::Bracket(_bracket) => {
-            // TODO: Implement bracket emission
+        DirectionTypeContent::Bracket(bracket) => {
+            use crate::ir::direction::LineEnd;
+            let line_end = match bracket.line_end {
+                LineEnd::Up => "up",
+                LineEnd::Down => "down",
+                LineEnd::Both => "both",
+                LineEnd::Arrow => "arrow",
+                LineEnd::None => "none",
+            };
+            let mut elem =
+                super::note::position_attrs(ElementBuilder::new("bracket"), &bracket.position)
+                    .attr("type", start_stop_continue_to_string(&bracket.r#type))
+                    .attr("line-end", line_end)
+                    .optional_attr("number", &bracket.number)
+                    .optional_attr("end-length", &bracket.end_length);
+            if let Some(ref value) = bracket.line_type {
+                elem = elem.attr("line-type", line_type_to_string(value));
+            }
+            if let Some(ref value) = bracket.color {
+                elem = elem.attr("color", value);
+            }
+            w.empty_element_with_attrs(elem)
+                .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
         }
         DirectionTypeContent::Pedal(pedal) => {
             emit_pedal(w, pedal)?;
@@ -182,7 +203,9 @@ pub(crate) fn emit_direction_type(w: &mut XmlWriter, dt: &DirectionType) -> Resu
             emit_octave_shift(w, octave_shift)?;
         }
         DirectionTypeContent::HarpPedals(_) => {
-            // TODO: Implement harp-pedals emission
+            return Err(EmitError::InvalidData(
+                "unsupported direction: HarpPedals".into(),
+            ));
         }
         DirectionTypeContent::Damp(_) => {
             w.empty_element("damp")
@@ -197,25 +220,39 @@ pub(crate) fn emit_direction_type(w: &mut XmlWriter, dt: &DirectionType) -> Resu
                 .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
         }
         DirectionTypeContent::StringMute(_) => {
-            // TODO: Implement string-mute emission
+            return Err(EmitError::InvalidData(
+                "unsupported direction: StringMute".into(),
+            ));
         }
         DirectionTypeContent::Scordatura(_) => {
-            // TODO: Implement scordatura emission
+            return Err(EmitError::InvalidData(
+                "unsupported direction: Scordatura".into(),
+            ));
         }
         DirectionTypeContent::Image(_) => {
-            // TODO: Implement image emission
+            return Err(EmitError::InvalidData(
+                "unsupported direction: Image".into(),
+            ));
         }
         DirectionTypeContent::PrincipalVoice(_) => {
-            // TODO: Implement principal-voice emission
+            return Err(EmitError::InvalidData(
+                "unsupported direction: PrincipalVoice".into(),
+            ));
         }
         DirectionTypeContent::Percussion(_) => {
-            // TODO: Implement percussion emission
+            return Err(EmitError::InvalidData(
+                "unsupported direction: Percussion".into(),
+            ));
         }
         DirectionTypeContent::AccordionRegistration(_) => {
-            // TODO: Implement accordion-registration emission
+            return Err(EmitError::InvalidData(
+                "unsupported direction: AccordionRegistration".into(),
+            ));
         }
         DirectionTypeContent::StaffDivide(_) => {
-            // TODO: Implement staff-divide emission
+            return Err(EmitError::InvalidData(
+                "unsupported direction: StaffDivide".into(),
+            ));
         }
         DirectionTypeContent::OtherDirection(other) => {
             let mut elem = ElementBuilder::new("other-direction");
@@ -513,7 +550,9 @@ pub(crate) fn emit_metronome(
             }
         }
         MetronomeContent::MetricModulation { .. } => {
-            // TODO: Implement metric modulation
+            return Err(EmitError::InvalidData(
+                "unsupported metronome: metric modulation".into(),
+            ));
         }
     }
 
@@ -2204,12 +2243,9 @@ mod tests {
             print_style: PrintStyle::default(),
         };
 
-        emit_metronome(&mut w, &metronome).unwrap();
-        let xml = w.into_string().unwrap();
-
-        // MetricModulation is a TODO, so it should just produce empty metronome
-        assert!(xml.contains("<metronome>"));
-        assert!(xml.contains("</metronome>"));
+        assert!(
+            matches!(emit_metronome(&mut w, &metronome), Err(EmitError::InvalidData(message)) if message.contains("metric modulation"))
+        );
     }
 
     #[test]
@@ -2420,10 +2456,10 @@ mod tests {
         assert!(xml.contains("number=\"2\""));
     }
 
-    // ==================== Bracket Tests (TODO - no-op) ====================
+    // ==================== Bracket Tests ====================
 
     #[test]
-    fn test_emit_direction_type_bracket_todo() {
+    fn test_emit_direction_type_bracket_attributes() {
         use crate::ir::direction::{Bracket, LineEnd};
 
         let mut w = XmlWriter::new();
@@ -2442,15 +2478,15 @@ mod tests {
         emit_direction_type(&mut w, &dt).unwrap();
         let xml = w.into_string().unwrap();
 
-        // Bracket is a TODO, so should just have direction-type wrapper
-        assert!(xml.contains("<direction-type>"));
-        assert!(xml.contains("</direction-type>"));
+        assert!(xml.contains("<bracket"));
+        assert!(xml.contains("type=\"start\""));
+        assert!(xml.contains("line-end=\"up\""));
     }
 
     // ==================== HarpPedals Tests (TODO - no-op) ====================
 
     #[test]
-    fn test_emit_direction_type_harp_pedals_todo() {
+    fn test_emit_direction_type_harp_pedals_unsupported() {
         use crate::ir::direction::HarpPedals;
 
         let mut w = XmlWriter::new();
@@ -2460,18 +2496,15 @@ mod tests {
             }),
         };
 
-        emit_direction_type(&mut w, &dt).unwrap();
-        let xml = w.into_string().unwrap();
-
-        // HarpPedals is a TODO
-        assert!(xml.contains("<direction-type>"));
-        assert!(xml.contains("</direction-type>"));
+        assert!(
+            matches!(emit_direction_type(&mut w, &dt), Err(EmitError::InvalidData(message)) if message.contains("HarpPedals"))
+        );
     }
 
     // ==================== StringMute Tests (TODO - no-op) ====================
 
     #[test]
-    fn test_emit_direction_type_string_mute_todo() {
+    fn test_emit_direction_type_string_mute_unsupported() {
         use crate::ir::direction::{OnOff, StringMute};
 
         let mut w = XmlWriter::new();
@@ -2479,18 +2512,15 @@ mod tests {
             content: DirectionTypeContent::StringMute(StringMute { r#type: OnOff::On }),
         };
 
-        emit_direction_type(&mut w, &dt).unwrap();
-        let xml = w.into_string().unwrap();
-
-        // StringMute is a TODO
-        assert!(xml.contains("<direction-type>"));
-        assert!(xml.contains("</direction-type>"));
+        assert!(
+            matches!(emit_direction_type(&mut w, &dt), Err(EmitError::InvalidData(message)) if message.contains("StringMute"))
+        );
     }
 
     // ==================== Scordatura Tests (TODO - no-op) ====================
 
     #[test]
-    fn test_emit_direction_type_scordatura_todo() {
+    fn test_emit_direction_type_scordatura_unsupported() {
         use crate::ir::direction::Scordatura;
 
         let mut w = XmlWriter::new();
@@ -2498,18 +2528,15 @@ mod tests {
             content: DirectionTypeContent::Scordatura(Scordatura::default()),
         };
 
-        emit_direction_type(&mut w, &dt).unwrap();
-        let xml = w.into_string().unwrap();
-
-        // Scordatura is a TODO
-        assert!(xml.contains("<direction-type>"));
-        assert!(xml.contains("</direction-type>"));
+        assert!(
+            matches!(emit_direction_type(&mut w, &dt), Err(EmitError::InvalidData(message)) if message.contains("Scordatura"))
+        );
     }
 
     // ==================== Image Tests (TODO - no-op) ====================
 
     #[test]
-    fn test_emit_direction_type_image_todo() {
+    fn test_emit_direction_type_image_unsupported() {
         use crate::ir::direction::Image;
 
         let mut w = XmlWriter::new();
@@ -2521,18 +2548,15 @@ mod tests {
             }),
         };
 
-        emit_direction_type(&mut w, &dt).unwrap();
-        let xml = w.into_string().unwrap();
-
-        // Image is a TODO
-        assert!(xml.contains("<direction-type>"));
-        assert!(xml.contains("</direction-type>"));
+        assert!(
+            matches!(emit_direction_type(&mut w, &dt), Err(EmitError::InvalidData(message)) if message.contains("Image"))
+        );
     }
 
     // ==================== PrincipalVoice Tests (TODO - no-op) ====================
 
     #[test]
-    fn test_emit_direction_type_principal_voice_todo() {
+    fn test_emit_direction_type_principal_voice_unsupported() {
         use crate::ir::common::StartStop;
         use crate::ir::direction::{PrincipalVoice, PrincipalVoiceSymbol};
 
@@ -2544,18 +2568,15 @@ mod tests {
             }),
         };
 
-        emit_direction_type(&mut w, &dt).unwrap();
-        let xml = w.into_string().unwrap();
-
-        // PrincipalVoice is a TODO
-        assert!(xml.contains("<direction-type>"));
-        assert!(xml.contains("</direction-type>"));
+        assert!(
+            matches!(emit_direction_type(&mut w, &dt), Err(EmitError::InvalidData(message)) if message.contains("PrincipalVoice"))
+        );
     }
 
     // ==================== Percussion Tests (TODO - no-op) ====================
 
     #[test]
-    fn test_emit_direction_type_percussion_todo() {
+    fn test_emit_direction_type_percussion_unsupported() {
         use crate::ir::direction::{Percussion, PercussionContent};
 
         let mut w = XmlWriter::new();
@@ -2565,18 +2586,15 @@ mod tests {
             }]),
         };
 
-        emit_direction_type(&mut w, &dt).unwrap();
-        let xml = w.into_string().unwrap();
-
-        // Percussion is a TODO
-        assert!(xml.contains("<direction-type>"));
-        assert!(xml.contains("</direction-type>"));
+        assert!(
+            matches!(emit_direction_type(&mut w, &dt), Err(EmitError::InvalidData(message)) if message.contains("Percussion"))
+        );
     }
 
     // ==================== AccordionRegistration Tests (TODO - no-op) ====================
 
     #[test]
-    fn test_emit_direction_type_accordion_registration_todo() {
+    fn test_emit_direction_type_accordion_registration_unsupported() {
         use crate::ir::direction::AccordionRegistration;
 
         let mut w = XmlWriter::new();
@@ -2584,18 +2602,15 @@ mod tests {
             content: DirectionTypeContent::AccordionRegistration(AccordionRegistration::default()),
         };
 
-        emit_direction_type(&mut w, &dt).unwrap();
-        let xml = w.into_string().unwrap();
-
-        // AccordionRegistration is a TODO
-        assert!(xml.contains("<direction-type>"));
-        assert!(xml.contains("</direction-type>"));
+        assert!(
+            matches!(emit_direction_type(&mut w, &dt), Err(EmitError::InvalidData(message)) if message.contains("AccordionRegistration"))
+        );
     }
 
     // ==================== StaffDivide Tests (TODO - no-op) ====================
 
     #[test]
-    fn test_emit_direction_type_staff_divide_todo() {
+    fn test_emit_direction_type_staff_divide_unsupported() {
         use crate::ir::direction::{StaffDivide, StaffDivideSymbol};
 
         let mut w = XmlWriter::new();
@@ -2605,11 +2620,8 @@ mod tests {
             }),
         };
 
-        emit_direction_type(&mut w, &dt).unwrap();
-        let xml = w.into_string().unwrap();
-
-        // StaffDivide is a TODO
-        assert!(xml.contains("<direction-type>"));
-        assert!(xml.contains("</direction-type>"));
+        assert!(
+            matches!(emit_direction_type(&mut w, &dt), Err(EmitError::InvalidData(message)) if message.contains("StaffDivide"))
+        );
     }
 }

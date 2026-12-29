@@ -4,11 +4,72 @@
 //! This module provides utilities for calculating durations based on note types,
 //! dots, and time modifications (tuplets).
 
+use crate::ir::duration::{
+    DurationError, try_apply_dots as shared_dots, try_note_duration, try_scale_duration,
+};
 use crate::ir::{NoteTypeValue, TimeModification};
+
+fn narrow(value: u64) -> Result<u32, DurationError> {
+    value
+        .try_into()
+        .map_err(|_| DurationError::ArithmeticOverflow)
+}
+
+/// Convert a note type to divisions with checked arithmetic.
+///
+/// # Errors
+/// Returns an error for zero divisions or a result outside the u32 range.
+pub fn try_note_type_to_divisions(
+    note_type: &NoteTypeValue,
+    divisions: u32,
+) -> Result<u32, DurationError> {
+    try_calculate_duration(note_type, 0, None, divisions)
+}
+
+/// Apply dots with checked arithmetic and one final rounding.
+///
+/// # Errors
+/// Returns an error if the result cannot be represented.
+pub fn try_apply_dots(base_duration: u32, num_dots: usize) -> Result<u32, DurationError> {
+    narrow(shared_dots(u64::from(base_duration), num_dots)?)
+}
+
+/// Apply a tuplet ratio with checked arithmetic.
+///
+/// # Errors
+/// Returns an error for a zero ratio or an unrepresentable result.
+pub fn try_apply_time_modification(
+    duration: u32,
+    time_mod: &TimeModification,
+) -> Result<u32, DurationError> {
+    narrow(try_scale_duration(
+        u64::from(duration),
+        u64::from(time_mod.normal_notes),
+        u64::from(time_mod.actual_notes),
+    )?)
+}
+
+/// Calculate elapsed divisions with checked arithmetic.
+///
+/// # Errors
+/// Returns an error for invalid divisions, ratios, or an unrepresentable result.
+pub fn try_calculate_duration(
+    note_type: &NoteTypeValue,
+    dots: usize,
+    time_modification: Option<&TimeModification>,
+    divisions: u32,
+) -> Result<u32, DurationError> {
+    narrow(try_note_duration(
+        note_type,
+        dots,
+        time_modification,
+        u64::from(divisions),
+    )?)
+}
 
 /// Standard divisions value that handles all common subdivisions.
 ///
-/// 960 = LCM(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 16)
+/// 960 is divisible by 1, 2, 3, 4, 5, 6, 8, 10, 12, 15 and 16.
 /// This covers up to 16th note triplets and quintuplets.
 pub const STANDARD_DIVISIONS: u32 = 960;
 
@@ -36,23 +97,11 @@ pub const STANDARD_DIVISIONS: u32 = 960;
 /// assert_eq!(note_type_to_divisions(&NoteTypeValue::Half, 960), 1920);
 /// assert_eq!(note_type_to_divisions(&NoteTypeValue::Eighth, 960), 480);
 /// ```
+/// # Panics
+/// Panics for zero divisions or an unrepresentable result. Use
+/// [`try_note_type_to_divisions`] for untrusted input.
 pub fn note_type_to_divisions(note_type: &NoteTypeValue, divisions: u32) -> u32 {
-    match note_type {
-        NoteTypeValue::Maxima => divisions * 32,
-        NoteTypeValue::Long => divisions * 16,
-        NoteTypeValue::Breve => divisions * 8,
-        NoteTypeValue::Whole => divisions * 4,
-        NoteTypeValue::Half => divisions * 2,
-        NoteTypeValue::Quarter => divisions,
-        NoteTypeValue::Eighth => divisions / 2,
-        NoteTypeValue::N16th => divisions / 4,
-        NoteTypeValue::N32nd => divisions / 8,
-        NoteTypeValue::N64th => divisions / 16,
-        NoteTypeValue::N128th => divisions / 32,
-        NoteTypeValue::N256th => divisions / 64,
-        NoteTypeValue::N512th => divisions / 128,
-        NoteTypeValue::N1024th => divisions / 256,
-    }
+    try_note_type_to_divisions(note_type, divisions).expect("invalid note duration")
 }
 
 /// Apply dots to a base duration.
@@ -82,14 +131,10 @@ pub fn note_type_to_divisions(note_type: &NoteTypeValue, divisions: u32) -> u32 
 /// // Double-dotted quarter = 960 + 480 + 240 = 1680
 /// assert_eq!(apply_dots(960, 2), 1680);
 /// ```
+/// # Panics
+/// Panics if the result cannot be represented. Use [`try_apply_dots`] for untrusted input.
 pub fn apply_dots(base_duration: u32, num_dots: usize) -> u32 {
-    let mut total = base_duration;
-    let mut addition = base_duration;
-    for _ in 0..num_dots {
-        addition /= 2;
-        total += addition;
-    }
-    total
+    try_apply_dots(base_duration, num_dots).expect("invalid dotted duration")
 }
 
 /// Apply time modification (tuplet ratio) to a duration.
@@ -122,11 +167,10 @@ pub fn apply_dots(base_duration: u32, num_dots: usize) -> u32 {
 /// };
 /// assert_eq!(apply_time_modification(960, &triplet), 640);
 /// ```
+/// # Panics
+/// Panics for a zero ratio or unrepresentable result. Use [`try_apply_time_modification`] for untrusted input.
 pub fn apply_time_modification(duration: u32, time_mod: &TimeModification) -> u32 {
-    // actual_notes in the time of normal_notes
-    // e.g., 3:2 triplet means 3 notes in time of 2
-    // So each note's duration = base_duration * normal / actual
-    (duration * time_mod.normal_notes) / time_mod.actual_notes
+    try_apply_time_modification(duration, time_mod).expect("invalid time modification")
 }
 
 /// Calculate the complete duration for a note.
@@ -175,18 +219,17 @@ pub fn apply_time_modification(duration: u32, time_mod: &TimeModification) -> u3
 ///     640
 /// );
 /// ```
+/// # Panics
+/// Panics for invalid divisions, ratios, or an unrepresentable result.
+/// Use [`try_calculate_duration`] for untrusted input.
 pub fn calculate_duration(
     note_type: &NoteTypeValue,
     dots: usize,
     time_modification: Option<&TimeModification>,
     divisions: u32,
 ) -> u32 {
-    let base = note_type_to_divisions(note_type, divisions);
-    let dotted = apply_dots(base, dots);
-    match time_modification {
-        Some(tm) => apply_time_modification(dotted, tm),
-        None => dotted,
-    }
+    try_calculate_duration(note_type, dots, time_modification, divisions)
+        .expect("invalid note duration")
 }
 
 #[cfg(test)]
@@ -316,16 +359,16 @@ mod tests {
         // 960 / 128 = 7 (integer division, some precision loss)
         assert_eq!(
             note_type_to_divisions(&NoteTypeValue::N512th, STANDARD_DIVISIONS),
-            7
+            8
         );
     }
 
     #[test]
     fn test_note_type_1024th() {
-        // 960 / 256 = 3 (integer division, some precision loss)
+        // 960 / 256 = 3.75, rounded to 4
         assert_eq!(
             note_type_to_divisions(&NoteTypeValue::N1024th, STANDARD_DIVISIONS),
-            3
+            4
         );
     }
 
@@ -422,8 +465,8 @@ mod tests {
             normal_type: None,
             normal_dots: 0,
         };
-        // Septuplet: 960 * 4 / 7 = 548 (integer division)
-        assert_eq!(apply_time_modification(960, &tm), 548);
+        // Septuplet: 960 * 4 / 7 ≈ 548.57, rounded to 549
+        assert_eq!(apply_time_modification(960, &tm), 549);
     }
 
     #[test]

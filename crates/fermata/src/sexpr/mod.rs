@@ -182,12 +182,16 @@ fn escape_string(s: &str) -> String {
     result
 }
 
+// Nonfinite floats have no supported textual representation.
 fn format_float(f: f64) -> String {
-    if f.fract() == 0.0 {
-        format!("{}.0", f as i64)
-    } else {
-        format!("{}", f)
+    if !f.is_finite() {
+        return "#<nonfinite>".to_string();
     }
+    let mut text = format!("{f:?}");
+    if !text.contains(['.', 'e', 'E']) {
+        text.push_str(".0");
+    }
+    text
 }
 
 /// Convenience function: Parse an S-expression string into an IR value.
@@ -606,8 +610,8 @@ mod tests {
 
     #[test]
     fn test_print_sexpr_float() {
-        let sexpr = Sexpr::Float(3.14);
-        assert_eq!(print_sexpr(&sexpr), "3.14");
+        let sexpr = Sexpr::Float(3.25);
+        assert_eq!(print_sexpr(&sexpr), "3.25");
     }
 
     #[test]

@@ -44,7 +44,7 @@ impl<'a> XmlReader<'a> {
     /// A new XmlReader ready for parsing
     pub fn new(xml: &'a str) -> Self {
         let mut reader = Reader::from_reader(xml.as_bytes());
-        reader.config_mut().trim_text(true);
+        reader.config_mut().trim_text(false);
         XmlReader {
             reader,
             peeked: None,
@@ -109,23 +109,60 @@ impl<'a> XmlReader<'a> {
     /// The text content as a String, or an error.
     pub fn read_text(&mut self, element_name: &str) -> Result<String, ParseError> {
         let mut content = String::new();
+        let mut depth = 1usize;
         loop {
-            let event = self.next_event()?;
-            match event {
-                Event::Text(e) => {
-                    let text = String::from_utf8_lossy(e.as_ref()).to_string();
+            match self.next_event()? {
+                Event::Text(e) if depth == 1 => {
+                    let text = e
+                        .decode()
+                        .map_err(|err| ParseError::xml(err.to_string(), self.position()))?;
                     content.push_str(&text);
                 }
-                Event::End(_) => break,
+                Event::CData(e) if depth == 1 => {
+                    let text = e
+                        .decode()
+                        .map_err(|err| ParseError::xml(err.to_string(), self.position()))?;
+                    content.push_str(&text);
+                }
+                Event::GeneralRef(e) if depth == 1 => {
+                    let ch = e
+                        .resolve_char_ref()
+                        .map_err(|err| ParseError::xml(err.to_string(), self.position()))?;
+                    if let Some(ch) = ch {
+                        content.push(ch);
+                    } else {
+                        let name = e
+                            .decode()
+                            .map_err(|err| ParseError::xml(err.to_string(), self.position()))?;
+                        content.push(match name.as_ref() {
+                            "amp" => '&',
+                            "lt" => '<',
+                            "gt" => '>',
+                            "quot" => '"',
+                            "apos" => '\'',
+                            _ => {
+                                return Err(ParseError::xml(
+                                    format!("unknown XML entity &{};", name),
+                                    self.position(),
+                                ));
+                            }
+                        });
+                    }
+                }
+                Event::Start(_) => depth += 1,
+                Event::End(_) => {
+                    depth -= 1;
+                    if depth == 0 {
+                        break;
+                    }
+                }
                 Event::Eof => {
                     return Err(ParseError::xml(
                         format!("unexpected EOF while reading <{}>", element_name),
                         self.position(),
                     ));
                 }
-                _ => {
-                    // Skip nested elements (shouldn't happen for text-only elements)
-                }
+                _ => {}
             }
         }
         Ok(content)
@@ -168,7 +205,7 @@ impl<'a> XmlReader<'a> {
         T::Err: std::fmt::Display,
     {
         let text = self.read_text(element_name)?;
-        text.parse::<T>().map_err(|e| {
+        text.trim().parse::<T>().map_err(|e| {
             ParseError::invalid_value(
                 std::any::type_name::<T>(),
                 format!("{} ({})", text, e),
@@ -346,18 +383,9 @@ fn decode_attr_value(value: &[u8], position: usize) -> Result<String, ParseError
     let s = std::str::from_utf8(value)
         .map_err(|e| ParseError::xml(format!("invalid UTF-8 in attribute: {}", e), position))?;
 
-    // Unescape common XML entities
-    let unescaped = unescape_xml(s);
-    Ok(unescaped)
-}
-
-/// Unescape common XML entities in a string.
-fn unescape_xml(s: &str) -> String {
-    s.replace("&amp;", "&")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'")
+    quick_xml::escape::unescape(s)
+        .map(|value| value.into_owned())
+        .map_err(|err| ParseError::xml(err.to_string(), position))
 }
 
 /// Extract the local name from a potentially prefixed element name.
@@ -546,9 +574,9 @@ mod tests {
         // Read start tag
         let _ = reader.next_event();
 
-        // Read text - note: quick-xml trims text when trim_text is enabled
+        // Significant whitespace is preserved.
         let text = reader.read_text("elem").unwrap();
-        assert_eq!(text, "trimmed");
+        assert_eq!(text, "  trimmed  ");
     }
 
     // === read_text_as tests ===
@@ -565,12 +593,12 @@ mod tests {
 
     #[test]
     fn test_xml_reader_read_text_as_f64() {
-        let xml = "<num>3.14</num>";
+        let xml = "<num>3.25</num>";
         let mut reader = XmlReader::new(xml);
 
         let _ = reader.next_event();
         let value: f64 = reader.read_text_as("num").unwrap();
-        assert!((value - 3.14).abs() < f64::EPSILON);
+        assert!((value - 3.25).abs() < f64::EPSILON);
     }
 
     #[test]
@@ -777,37 +805,58 @@ mod tests {
 
     #[test]
     fn test_unescape_xml_amp() {
-        assert_eq!(unescape_xml("a &amp; b"), "a & b");
+        assert_eq!(
+            decode_attr_value("a &amp; b".as_bytes(), 0).unwrap(),
+            "a & b"
+        );
     }
 
     #[test]
     fn test_unescape_xml_lt() {
-        assert_eq!(unescape_xml("a &lt; b"), "a < b");
+        assert_eq!(
+            decode_attr_value("a &lt; b".as_bytes(), 0).unwrap(),
+            "a < b"
+        );
     }
 
     #[test]
     fn test_unescape_xml_gt() {
-        assert_eq!(unescape_xml("a &gt; b"), "a > b");
+        assert_eq!(
+            decode_attr_value("a &gt; b".as_bytes(), 0).unwrap(),
+            "a > b"
+        );
     }
 
     #[test]
     fn test_unescape_xml_quot() {
-        assert_eq!(unescape_xml("&quot;hello&quot;"), "\"hello\"");
+        assert_eq!(
+            decode_attr_value("&quot;hello&quot;".as_bytes(), 0).unwrap(),
+            "\"hello\""
+        );
     }
 
     #[test]
     fn test_unescape_xml_apos() {
-        assert_eq!(unescape_xml("&apos;hello&apos;"), "'hello'");
+        assert_eq!(
+            decode_attr_value("&apos;hello&apos;".as_bytes(), 0).unwrap(),
+            "'hello'"
+        );
     }
 
     #[test]
     fn test_unescape_xml_multiple() {
-        assert_eq!(unescape_xml("&lt;a&gt; &amp; &lt;b&gt;"), "<a> & <b>");
+        assert_eq!(
+            decode_attr_value("&lt;a&gt; &amp; &lt;b&gt;".as_bytes(), 0).unwrap(),
+            "<a> & <b>"
+        );
     }
 
     #[test]
     fn test_unescape_xml_no_entities() {
-        assert_eq!(unescape_xml("plain text"), "plain text");
+        assert_eq!(
+            decode_attr_value("plain text".as_bytes(), 0).unwrap(),
+            "plain text"
+        );
     }
 
     // === local_name tests ===

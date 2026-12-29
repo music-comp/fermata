@@ -87,7 +87,20 @@ pub fn parse_score(xml: &str) -> Result<ScorePartwise, ParseError> {
                         let version = reader
                             .get_optional_attr(e.attributes(), "version")?
                             .or_else(|| Some("4.0".to_string()));
-                        return parse_score_partwise(&mut reader, version);
+                        let score = parse_score_partwise(&mut reader, version)?;
+                        loop {
+                            match reader.next_event()? {
+                                Event::Eof => return Ok(score),
+                                Event::Comment(_) | Event::PI(_) => {}
+                                Event::Text(t) if t.iter().all(u8::is_ascii_whitespace) => {}
+                                _ => {
+                                    return Err(ParseError::xml(
+                                        "unexpected content after score-partwise",
+                                        reader.position(),
+                                    ));
+                                }
+                            }
+                        }
                     }
                     "score-timewise" => {
                         return Err(ParseError::other(
@@ -316,40 +329,67 @@ fn parse_score_part(
                 let name = element_name(&e);
                 match name.as_str() {
                     "identification" => {
-                        // TODO: Parse identification
-                        reader.skip_element("identification")?;
+                        score_part.identification = Some(parse_identification(reader)?);
                     }
                     "part-name" => {
+                        score_part.part_name.print_style = parse_print_style_attrs(&e, reader)?;
+                        score_part.part_name.print_style.font = parse_font_attrs(&e, reader)?;
+                        score_part.part_name.print_object = reader
+                            .get_optional_attr(e.attributes(), "print-object")?
+                            .map(|s| values::parse_yes_no(&s, reader.position()))
+                            .transpose()?;
+                        score_part.part_name.justify = reader
+                            .get_optional_attr(e.attributes(), "justify")?
+                            .map(|s| values::parse_left_center_right(&s, reader.position()))
+                            .transpose()?;
                         score_part.part_name.value = reader.read_text("part-name")?;
                         found_part_name = true;
                     }
                     "part-name-display" => {
-                        // TODO: Parse part-name-display
-                        reader.skip_element("part-name-display")?;
+                        score_part.part_name_display =
+                            Some(parse_name_display(reader, &e, "part-name-display")?);
                     }
                     "part-abbreviation" => {
-                        // TODO: Parse part-abbreviation
-                        reader.skip_element("part-abbreviation")?;
+                        let mut name = PartName {
+                            value: String::new(),
+                            print_style: parse_print_style_attrs(&e, reader)?,
+                            print_object: reader
+                                .get_optional_attr(e.attributes(), "print-object")?
+                                .map(|s| values::parse_yes_no(&s, reader.position()))
+                                .transpose()?,
+                            justify: reader
+                                .get_optional_attr(e.attributes(), "justify")?
+                                .map(|s| values::parse_left_center_right(&s, reader.position()))
+                                .transpose()?,
+                        };
+                        name.print_style.font = parse_font_attrs(&e, reader)?;
+                        name.value = reader.read_text("part-abbreviation")?;
+                        score_part.part_abbreviation = Some(name);
                     }
                     "part-abbreviation-display" => {
-                        // TODO: Parse part-abbreviation-display
-                        reader.skip_element("part-abbreviation-display")?;
+                        score_part.part_abbreviation_display =
+                            Some(parse_name_display(reader, &e, "part-abbreviation-display")?);
                     }
                     "group" => {
                         let group_name = reader.read_text("group")?;
                         score_part.group.push(group_name);
                     }
                     "score-instrument" => {
-                        // TODO: Parse score-instrument
-                        reader.skip_element("score-instrument")?;
+                        score_part
+                            .score_instruments
+                            .push(parse_score_instrument(reader, &e)?);
                     }
                     "midi-device" => {
-                        // TODO: Parse midi-device
-                        reader.skip_element("midi-device")?;
+                        score_part.midi_devices.push(crate::ir::part::MidiDevice {
+                            port: reader.get_optional_attr_as(e.attributes(), "port")?,
+                            id: reader.get_optional_attr(e.attributes(), "id")?,
+                            value: reader.read_text("midi-device")?,
+                        });
                     }
                     "midi-instrument" => {
-                        // TODO: Parse midi-instrument
-                        reader.skip_element("midi-instrument")?;
+                        score_part
+                            .midi_instruments
+                            .push(parse_midi_instrument(reader, &e)?);
                     }
                     _ => {
                         reader.skip_element(&name)?;
@@ -363,6 +403,19 @@ fn parse_score_part(
                         // Empty part-name
                         score_part.part_name.value = String::new();
                         found_part_name = true;
+                    }
+                    "midi-device" => score_part.midi_devices.push(crate::ir::part::MidiDevice {
+                        value: String::new(),
+                        port: reader.get_optional_attr_as(e.attributes(), "port")?,
+                        id: reader.get_optional_attr(e.attributes(), "id")?,
+                    }),
+                    "part-abbreviation" => {
+                        score_part.part_abbreviation = Some(PartName {
+                            value: String::new(),
+                            print_style: parse_print_style_attrs(&e, reader)?,
+                            print_object: None,
+                            justify: None,
+                        })
                     }
                     _ => {
                         // Unknown empty element
@@ -393,6 +446,188 @@ fn parse_score_part(
     Ok(score_part)
 }
 
+fn parse_name_display(
+    reader: &mut XmlReader<'_>,
+    start: &quick_xml::events::BytesStart<'_>,
+    element: &str,
+) -> Result<crate::ir::part::NameDisplay, ParseError> {
+    use crate::ir::part::{AccidentalText, NameDisplay, NameDisplayContent};
+    let print_object = reader
+        .get_optional_attr(start.attributes(), "print-object")?
+        .map(|s| values::parse_yes_no(&s, reader.position()))
+        .transpose()?;
+    let mut content = Vec::new();
+    loop {
+        match reader.next_event()? {
+            Event::Start(e) => {
+                let name = element_name(&e);
+                match name.as_str() {
+                    "display-text" => {
+                        let mut print_style = parse_print_style_attrs(&e, reader)?;
+                        print_style.font = parse_font_attrs(&e, reader)?;
+                        let lang = reader.get_optional_attr(e.attributes(), "xml:lang")?;
+                        content.push(NameDisplayContent::DisplayText(
+                            crate::ir::common::FormattedText {
+                                value: reader.read_text(&name)?,
+                                print_style,
+                                lang,
+                            },
+                        ));
+                    }
+                    "accidental-text" => {
+                        let mut print_style = parse_print_style_attrs(&e, reader)?;
+                        print_style.font = parse_font_attrs(&e, reader)?;
+                        let text = reader.read_text(&name)?;
+                        let value = values::parse_accidental_value(text.trim(), reader.position())?;
+                        content.push(NameDisplayContent::AccidentalText(AccidentalText {
+                            value,
+                            print_style,
+                        }));
+                    }
+                    _ => reader.skip_element(&name)?,
+                }
+            }
+            Event::End(_) => {
+                return Ok(NameDisplay {
+                    print_object,
+                    content,
+                });
+            }
+            Event::Eof => {
+                return Err(ParseError::xml(
+                    format!("unexpected EOF in {element}"),
+                    reader.position(),
+                ));
+            }
+            _ => {}
+        }
+    }
+}
+
+fn parse_score_instrument(
+    reader: &mut XmlReader<'_>,
+    start: &quick_xml::events::BytesStart<'_>,
+) -> Result<crate::ir::part::ScoreInstrument, ParseError> {
+    use crate::ir::part::{ScoreInstrument, SoloOrEnsemble, VirtualInstrument};
+    let mut inst = ScoreInstrument {
+        id: reader.get_attr(start.attributes(), "id", "score-instrument")?,
+        instrument_name: String::new(),
+        instrument_abbreviation: None,
+        instrument_sound: None,
+        solo_or_ensemble: None,
+        virtual_instrument: None,
+    };
+    loop {
+        match reader.next_event()? {
+            Event::Start(e) => {
+                let name = element_name(&e);
+                match name.as_str() {
+                    "instrument-name" => inst.instrument_name = reader.read_text(&name)?,
+                    "instrument-abbreviation" => {
+                        inst.instrument_abbreviation = Some(reader.read_text(&name)?)
+                    }
+                    "instrument-sound" => inst.instrument_sound = Some(reader.read_text(&name)?),
+                    "solo" => {
+                        inst.solo_or_ensemble = Some(SoloOrEnsemble::Solo);
+                        reader.skip_element(&name)?;
+                    }
+                    "ensemble" => {
+                        inst.solo_or_ensemble =
+                            Some(SoloOrEnsemble::Ensemble(reader.read_text_as(&name)?))
+                    }
+                    "virtual-instrument" => {
+                        let mut v = VirtualInstrument::default();
+                        loop {
+                            match reader.next_event()? {
+                                Event::Start(e) => {
+                                    let n = element_name(&e);
+                                    match n.as_str() {
+                                        "virtual-library" => {
+                                            v.virtual_library = Some(reader.read_text(&n)?)
+                                        }
+                                        "virtual-name" => {
+                                            v.virtual_name = Some(reader.read_text(&n)?)
+                                        }
+                                        _ => reader.skip_element(&n)?,
+                                    }
+                                }
+                                Event::End(_) => break,
+                                Event::Eof => {
+                                    return Err(ParseError::xml(
+                                        "unexpected EOF in virtual-instrument",
+                                        reader.position(),
+                                    ));
+                                }
+                                _ => {}
+                            }
+                        }
+                        inst.virtual_instrument = Some(v);
+                    }
+                    _ => reader.skip_element(&name)?,
+                }
+            }
+            Event::Empty(e) => match element_name(&e).as_str() {
+                "solo" => inst.solo_or_ensemble = Some(SoloOrEnsemble::Solo),
+                "virtual-instrument" => {
+                    inst.virtual_instrument = Some(VirtualInstrument::default())
+                }
+                _ => {}
+            },
+            Event::End(_) => return Ok(inst),
+            Event::Eof => {
+                return Err(ParseError::xml(
+                    "unexpected EOF in score-instrument",
+                    reader.position(),
+                ));
+            }
+            _ => {}
+        }
+    }
+}
+
+fn parse_midi_instrument(
+    reader: &mut XmlReader<'_>,
+    start: &quick_xml::events::BytesStart<'_>,
+) -> Result<crate::ir::part::MidiInstrument, ParseError> {
+    let mut inst = crate::ir::part::MidiInstrument {
+        id: reader.get_attr(start.attributes(), "id", "midi-instrument")?,
+        midi_channel: None,
+        midi_name: None,
+        midi_bank: None,
+        midi_program: None,
+        midi_unpitched: None,
+        volume: None,
+        pan: None,
+        elevation: None,
+    };
+    loop {
+        match reader.next_event()? {
+            Event::Start(e) => {
+                let name = element_name(&e);
+                match name.as_str() {
+                    "midi-channel" => inst.midi_channel = Some(reader.read_text_as(&name)?),
+                    "midi-name" => inst.midi_name = Some(reader.read_text(&name)?),
+                    "midi-bank" => inst.midi_bank = Some(reader.read_text_as(&name)?),
+                    "midi-program" => inst.midi_program = Some(reader.read_text_as(&name)?),
+                    "midi-unpitched" => inst.midi_unpitched = Some(reader.read_text_as(&name)?),
+                    "volume" => inst.volume = Some(reader.read_text_as(&name)?),
+                    "pan" => inst.pan = Some(reader.read_text_as(&name)?),
+                    "elevation" => inst.elevation = Some(reader.read_text_as(&name)?),
+                    _ => reader.skip_element(&name)?,
+                }
+            }
+            Event::End(_) => return Ok(inst),
+            Event::Eof => {
+                return Err(ParseError::xml(
+                    "unexpected EOF in midi-instrument",
+                    reader.position(),
+                ));
+            }
+            _ => {}
+        }
+    }
+}
+
 /// Parse a part-group element.
 fn parse_part_group(
     reader: &mut XmlReader<'_>,
@@ -402,15 +637,13 @@ fn parse_part_group(
     use crate::ir::part::{GroupBarlineValue, GroupName, GroupSymbol, PartGroup};
 
     let type_attr = reader.get_attr(start.attributes(), "type", "part-group")?;
-    let number = reader
-        .get_optional_attr(start.attributes(), "number")?
-        .unwrap_or_else(|| "1".to_string());
+    let number = reader.get_optional_attr(start.attributes(), "number")?;
 
     let start_stop = super::values::parse_start_stop(&type_attr, reader.position())?;
 
     let mut part_group = PartGroup {
         r#type: start_stop,
-        number: Some(number),
+        number,
         group_name: None,
         group_name_display: None,
         group_abbreviation: None,
@@ -429,20 +662,38 @@ fn parse_part_group(
                 match name.as_str() {
                     "group-name" => {
                         let value = reader.read_text("group-name")?;
+                        let mut print_style = parse_print_style_attrs(&e, reader)?;
+                        print_style.font = parse_font_attrs(&e, reader)?;
+                        let justify = reader
+                            .get_optional_attr(e.attributes(), "justify")?
+                            .map(|s| values::parse_left_center_right(&s, reader.position()))
+                            .transpose()?;
                         part_group.group_name = Some(GroupName {
                             value,
-                            print_style: PrintStyle::default(),
-                            justify: None,
+                            print_style,
+                            justify,
                         });
                     }
                     "group-name-display" => {
-                        reader.skip_element("group-name-display")?;
+                        part_group.group_name_display =
+                            Some(parse_name_display(reader, &e, &name)?);
                     }
                     "group-abbreviation" => {
-                        reader.skip_element("group-abbreviation")?;
+                        let mut print_style = parse_print_style_attrs(&e, reader)?;
+                        print_style.font = parse_font_attrs(&e, reader)?;
+                        let justify = reader
+                            .get_optional_attr(e.attributes(), "justify")?
+                            .map(|s| values::parse_left_center_right(&s, reader.position()))
+                            .transpose()?;
+                        part_group.group_abbreviation = Some(GroupName {
+                            value: reader.read_text(&name)?,
+                            print_style,
+                            justify,
+                        });
                     }
                     "group-abbreviation-display" => {
-                        reader.skip_element("group-abbreviation-display")?;
+                        part_group.group_abbreviation_display =
+                            Some(parse_name_display(reader, &e, &name)?);
                     }
                     "group-symbol" => {
                         let value = reader.read_text("group-symbol")?;
@@ -462,8 +713,8 @@ fn parse_part_group(
                         };
                         part_group.group_symbol = Some(GroupSymbol {
                             value: symbol_value,
-                            position: crate::ir::common::Position::default(),
-                            color: None,
+                            position: parse_position_attrs(&e, reader)?,
+                            color: reader.get_optional_attr(e.attributes(), "color")?,
                         });
                     }
                     "group-barline" => {
@@ -482,10 +733,11 @@ fn parse_part_group(
                         };
                         part_group.group_barline = Some(crate::ir::part::GroupBarline {
                             value: barline_value,
-                            color: None,
+                            color: reader.get_optional_attr(e.attributes(), "color")?,
                         });
                     }
                     "group-time" => {
+                        part_group.group_time = Some(());
                         reader.skip_element("group-time")?;
                     }
                     "footnote" | "level" => {
@@ -706,6 +958,13 @@ fn parse_measure(
             Event::Empty(e) => {
                 let name = element_name(&e);
                 match name.as_str() {
+                    "note" => {
+                        return Err(ParseError::missing_element(
+                            "pitch/rest/unpitched",
+                            "note",
+                            reader.position(),
+                        ));
+                    }
                     "print" | "sound" | "listening" => {
                         // Empty versions - skip for now
                     }
@@ -749,6 +1008,7 @@ fn parse_note(
     start: &quick_xml::events::BytesStart<'_>,
 ) -> Result<Note, ParseError> {
     // Parse note attributes
+    let position = parse_position_attrs(start, reader)?;
     let print_object = reader
         .get_optional_attr(start.attributes(), "print-object")?
         .map(|s| values::parse_yes_no(&s, reader.position()))
@@ -759,7 +1019,10 @@ fn parse_note(
     let release = reader.get_optional_attr_as::<i64>(start.attributes(), "release")?;
     let pizzicato = reader
         .get_optional_attr(start.attributes(), "pizzicato")?
-        .map(|s| s == "yes");
+        .map(|s| {
+            values::parse_yes_no(&s, reader.position()).map(|v| v == crate::ir::common::YesNo::Yes)
+        })
+        .transpose()?;
 
     // State for building the note
     let mut grace: Option<Grace> = None;
@@ -770,6 +1033,7 @@ fn parse_note(
     let mut unpitched: Option<Unpitched> = None;
     let mut duration: Option<u64> = None;
     let mut ties: Vec<Tie> = Vec::new();
+    let mut instrument: Vec<crate::ir::note::Instrument> = Vec::new();
     let mut voice: Option<String> = None;
     let mut note_type: Option<NoteType> = None;
     let mut dots: Vec<Dot> = Vec::new();
@@ -848,7 +1112,9 @@ fn parse_note(
                         lyrics.push(parse_lyric(reader, &e)?);
                     }
                     "instrument" => {
-                        // TODO: Parse instrument references
+                        instrument.push(crate::ir::note::Instrument {
+                            id: reader.get_attr(e.attributes(), "id", "instrument")?,
+                        });
                         reader.skip_element("instrument")?;
                     }
                     _ => {
@@ -880,6 +1146,9 @@ fn parse_note(
                     "dot" => {
                         dots.push(parse_dot_from_empty(&e, reader)?);
                     }
+                    "instrument" => instrument.push(crate::ir::note::Instrument {
+                        id: reader.get_attr(e.attributes(), "id", "instrument")?,
+                    }),
                     _ => {
                         // Skip unknown empty elements
                     }
@@ -895,16 +1164,36 @@ fn parse_note(
         }
     }
 
-    // Build the full note content
+    let alternatives = usize::from(pitch.is_some())
+        + usize::from(rest.is_some())
+        + usize::from(unpitched.is_some());
+    if alternatives != 1 {
+        return Err(ParseError::invalid_value(
+            "note content",
+            "expected exactly one pitch, rest or unpitched",
+            reader.position(),
+        ));
+    }
+    if grace.is_some() && (is_cue || duration.is_some()) {
+        return Err(ParseError::invalid_value(
+            "grace note",
+            "cue or duration is not allowed",
+            reader.position(),
+        ));
+    }
+    if grace.is_none() && duration.is_none_or(|d| d == 0) {
+        return Err(ParseError::invalid_value(
+            "note duration",
+            "missing or zero",
+            reader.position(),
+        ));
+    }
     let content = if let Some(p) = pitch {
         PitchRestUnpitched::Pitch(p)
     } else if let Some(r) = rest {
         PitchRestUnpitched::Rest(r)
-    } else if let Some(u) = unpitched {
-        PitchRestUnpitched::Unpitched(u)
     } else {
-        // Default to rest if nothing specified
-        PitchRestUnpitched::Rest(Rest::default())
+        PitchRestUnpitched::Unpitched(unpitched.expect("validated note alternative"))
     };
 
     let full_note = FullNote {
@@ -922,18 +1211,18 @@ fn parse_note(
     } else if is_cue {
         NoteContent::Cue {
             full_note,
-            duration: duration.unwrap_or(1),
+            duration: duration.expect("validated note duration"),
         }
     } else {
         NoteContent::Regular {
             full_note,
-            duration: duration.unwrap_or(1),
+            duration: duration.expect("validated note duration"),
             ties,
         }
     };
 
     Ok(Note {
-        position: Position::default(),
+        position,
         dynamics,
         end_dynamics,
         attack,
@@ -941,7 +1230,7 @@ fn parse_note(
         pizzicato,
         print_object,
         content: note_content,
-        instrument: vec![],
+        instrument,
         voice,
         r#type: note_type,
         dots,
@@ -1191,12 +1480,26 @@ fn parse_tie_from_empty(
 /// Parse a note type element.
 fn parse_note_type(
     reader: &mut XmlReader<'_>,
-    _start: &quick_xml::events::BytesStart<'_>,
+    start: &quick_xml::events::BytesStart<'_>,
 ) -> Result<NoteType, ParseError> {
+    use crate::ir::common::SymbolSize;
+    let size = reader
+        .get_optional_attr(start.attributes(), "size")?
+        .map(|s| match s.as_str() {
+            "full" => Ok(SymbolSize::Full),
+            "cue" => Ok(SymbolSize::Cue),
+            "grace-cue" => Ok(SymbolSize::GraceCue),
+            "large" => Ok(SymbolSize::Large),
+            _ => Err(ParseError::invalid_value(
+                "symbol size",
+                s,
+                reader.position(),
+            )),
+        })
+        .transpose()?;
     let text = reader.read_text("type")?;
-    let value = values::parse_note_type_value(&text, reader.position())?;
-
-    Ok(NoteType { value, size: None })
+    let value = values::parse_note_type_value(text.trim(), reader.position())?;
+    Ok(NoteType { value, size })
 }
 
 /// Parse a dot element.
@@ -1214,7 +1517,7 @@ fn parse_dot(
 
     Ok(Dot {
         placement,
-        position: Position::default(),
+        position: parse_position_attrs(start, reader)?,
     })
 }
 
@@ -1230,7 +1533,7 @@ fn parse_dot_from_empty(
 
     Ok(Dot {
         placement,
-        position: Position::default(),
+        position: parse_position_attrs(start, reader)?,
     })
 }
 
@@ -1430,8 +1733,30 @@ fn parse_attributes(reader: &mut XmlReader<'_>) -> Result<Attributes, ParseError
                         attrs.staves = Some(reader.read_text_as("staves")?);
                     }
                     "part-symbol" => {
-                        // TODO: Parse part-symbol fully
-                        reader.skip_element("part-symbol")?;
+                        use crate::ir::attributes::{GroupSymbolValue, PartSymbol};
+                        let text = reader.read_text("part-symbol")?;
+                        let value = match text.trim() {
+                            "none" => GroupSymbolValue::None,
+                            "brace" => GroupSymbolValue::Brace,
+                            "line" => GroupSymbolValue::Line,
+                            "bracket" => GroupSymbolValue::Bracket,
+                            "square" => GroupSymbolValue::Square,
+                            _ => {
+                                return Err(ParseError::invalid_value(
+                                    "part-symbol",
+                                    text,
+                                    reader.position(),
+                                ));
+                            }
+                        };
+                        attrs.part_symbol = Some(PartSymbol {
+                            value,
+                            top_staff: reader.get_optional_attr_as(e.attributes(), "top-staff")?,
+                            bottom_staff: reader
+                                .get_optional_attr_as(e.attributes(), "bottom-staff")?,
+                            position: parse_position_attrs(&e, reader)?,
+                            color: reader.get_optional_attr(e.attributes(), "color")?,
+                        });
                     }
                     "instruments" => {
                         attrs.instruments = Some(reader.read_text_as("instruments")?);
@@ -1441,16 +1766,14 @@ fn parse_attributes(reader: &mut XmlReader<'_>) -> Result<Attributes, ParseError
                         attrs.clefs.push(clef);
                     }
                     "staff-details" => {
-                        // TODO: Parse staff-details fully
-                        reader.skip_element("staff-details")?;
+                        attrs.staff_details.push(parse_staff_details(reader, &e)?);
                     }
                     "transpose" => {
                         let transpose = parse_transpose(reader, &e)?;
                         attrs.transpose.push(transpose);
                     }
                     "measure-style" => {
-                        // TODO: Parse measure-style fully
-                        reader.skip_element("measure-style")?;
+                        attrs.measure_styles.push(parse_measure_style(reader, &e)?);
                     }
                     "footnote" | "level" => {
                         // Skip editorial elements for now
@@ -1464,6 +1787,11 @@ fn parse_attributes(reader: &mut XmlReader<'_>) -> Result<Attributes, ParseError
             Event::Empty(e) => {
                 let name = element_name(&e);
                 match name.as_str() {
+                    "staff-details" => {
+                        attrs
+                            .staff_details
+                            .push(parse_staff_details_from_empty(reader, &e)?);
+                    }
                     "clef" => {
                         let clef = parse_clef_from_empty(&e, reader)?;
                         attrs.clefs.push(clef);
@@ -5228,6 +5556,194 @@ fn parse_position_attrs(
         relative_x,
         relative_y,
     })
+}
+
+fn parse_staff_details_from_empty(
+    reader: &XmlReader<'_>,
+    start: &quick_xml::events::BytesStart<'_>,
+) -> Result<crate::ir::attributes::StaffDetails, ParseError> {
+    use crate::ir::attributes::{StaffDetails, StaffType};
+    let staff_type = reader
+        .get_optional_attr(start.attributes(), "staff-type")?
+        .map(|s| match s.as_str() {
+            "ossia" => Ok(StaffType::Ossia),
+            "editorial" => Ok(StaffType::Editorial),
+            "cue" => Ok(StaffType::Cue),
+            "regular" => Ok(StaffType::Regular),
+            "alternate" => Ok(StaffType::Alternate),
+            _ => Err(ParseError::invalid_value(
+                "staff-type",
+                s,
+                reader.position(),
+            )),
+        })
+        .transpose()?;
+    Ok(StaffDetails {
+        number: reader.get_optional_attr_as(start.attributes(), "number")?,
+        staff_type,
+        ..StaffDetails::default()
+    })
+}
+
+fn parse_staff_details(
+    reader: &mut XmlReader<'_>,
+    start: &quick_xml::events::BytesStart<'_>,
+) -> Result<crate::ir::attributes::StaffDetails, ParseError> {
+    let mut details = parse_staff_details_from_empty(reader, start)?;
+    loop {
+        match reader.next_event()? {
+            Event::Start(e) => {
+                let name = element_name(&e);
+                match name.as_str() {
+                    "staff-lines" => details.staff_lines = Some(reader.read_text_as(&name)?),
+                    "capo" => details.capo = Some(reader.read_text_as(&name)?),
+                    "staff-size" => details.staff_size = Some(reader.read_text_as(&name)?),
+                    "staff-tuning" => {
+                        return Err(ParseError::other(
+                            "unsupported staff-details/staff-tuning",
+                            Some(reader.position()),
+                        ));
+                    }
+                    _ => reader.skip_element(&name)?,
+                }
+            }
+            Event::End(_) => return Ok(details),
+            Event::Eof => {
+                return Err(ParseError::xml(
+                    "unexpected EOF in staff-details",
+                    reader.position(),
+                ));
+            }
+            _ => {}
+        }
+    }
+}
+
+fn parse_measure_style(
+    reader: &mut XmlReader<'_>,
+    start: &quick_xml::events::BytesStart<'_>,
+) -> Result<crate::ir::attributes::MeasureStyle, ParseError> {
+    use crate::ir::attributes::{MeasureStyle, MeasureStyleContent};
+    let number = reader.get_optional_attr_as(start.attributes(), "number")?;
+    let mut content = None;
+    loop {
+        match reader.next_event()? {
+            Event::Start(e) => {
+                let name = element_name(&e);
+                let value = match name.as_str() {
+                    "multiple-rest" => {
+                        let use_symbols = reader
+                            .get_optional_attr(e.attributes(), "use-symbols")?
+                            .map(|s| values::parse_yes_no(&s, reader.position()))
+                            .transpose()?;
+                        MeasureStyleContent::MultipleRest {
+                            count: reader.read_text_as(&name)?,
+                            use_symbols,
+                        }
+                    }
+                    "measure-repeat" | "beat-repeat" => {
+                        let kind = values::parse_start_stop(
+                            &reader.get_attr(e.attributes(), "type", &name)?,
+                            reader.position(),
+                        )?;
+                        let text = reader.read_text(&name)?;
+                        let slashes = if text.trim().is_empty() {
+                            None
+                        } else {
+                            Some(text.trim().parse().map_err(|_| {
+                                ParseError::invalid_value(&name, text, reader.position())
+                            })?)
+                        };
+                        if name == "measure-repeat" {
+                            MeasureStyleContent::MeasureRepeat {
+                                r#type: kind,
+                                slashes,
+                            }
+                        } else {
+                            MeasureStyleContent::BeatRepeat {
+                                r#type: kind,
+                                slashes,
+                            }
+                        }
+                    }
+                    "slash" => {
+                        let kind = values::parse_start_stop(
+                            &reader.get_attr(e.attributes(), "type", &name)?,
+                            reader.position(),
+                        )?;
+                        let use_stems = reader
+                            .get_optional_attr(e.attributes(), "use-stems")?
+                            .map(|s| values::parse_yes_no(&s, reader.position()))
+                            .transpose()?;
+                        reader.skip_element(&name)?;
+                        MeasureStyleContent::Slash {
+                            r#type: kind,
+                            use_stems,
+                        }
+                    }
+                    _ => {
+                        reader.skip_element(&name)?;
+                        continue;
+                    }
+                };
+                if content.replace(value).is_some() {
+                    return Err(ParseError::invalid_value(
+                        "measure-style",
+                        "multiple styles",
+                        reader.position(),
+                    ));
+                }
+            }
+            Event::Empty(e) => {
+                let name = element_name(&e);
+                let kind = match name.as_str() {
+                    "measure-repeat" | "beat-repeat" | "slash" => values::parse_start_stop(
+                        &reader.get_attr(e.attributes(), "type", &name)?,
+                        reader.position(),
+                    )?,
+                    _ => continue,
+                };
+                let value = match name.as_str() {
+                    "measure-repeat" => MeasureStyleContent::MeasureRepeat {
+                        r#type: kind,
+                        slashes: None,
+                    },
+                    "beat-repeat" => MeasureStyleContent::BeatRepeat {
+                        r#type: kind,
+                        slashes: None,
+                    },
+                    _ => MeasureStyleContent::Slash {
+                        r#type: kind,
+                        use_stems: reader
+                            .get_optional_attr(e.attributes(), "use-stems")?
+                            .map(|s| values::parse_yes_no(&s, reader.position()))
+                            .transpose()?,
+                    },
+                };
+                if content.replace(value).is_some() {
+                    return Err(ParseError::invalid_value(
+                        "measure-style",
+                        "multiple styles",
+                        reader.position(),
+                    ));
+                }
+            }
+            Event::End(_) => {
+                return content
+                    .map(|content| MeasureStyle { number, content })
+                    .ok_or_else(|| {
+                        ParseError::missing_element("style", "measure-style", reader.position())
+                    });
+            }
+            Event::Eof => {
+                return Err(ParseError::xml(
+                    "unexpected EOF in measure-style",
+                    reader.position(),
+                ));
+            }
+            _ => {}
+        }
+    }
 }
 
 /// Parse a backup element.

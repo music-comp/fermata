@@ -92,6 +92,7 @@ impl FromSexpr for bool {
     fn from_sexpr(sexpr: &Sexpr) -> ConvertResult<Self> {
         match sexpr {
             Sexpr::Bool(b) => Ok(*b),
+            Sexpr::Nil => Ok(false),
             Sexpr::Symbol(s) if s == "t" || s == "true" || s == "#t" => Ok(true),
             Sexpr::Symbol(s) if s == "nil" || s == "false" || s == "#f" => Ok(false),
             _ => Err(ConvertError::type_mismatch("boolean (t/nil)", sexpr)),
@@ -131,7 +132,41 @@ macro_rules! impl_integer_tosexpr {
     };
 }
 
-impl_integer_tosexpr!(i8, i16, i32, i64, u8, u16, u32, u64, isize, usize);
+impl_integer_tosexpr!(i8, i16, i32, i64, isize);
+
+macro_rules! impl_unsigned_tosexpr {
+    ($($ty:ty),+) => {
+        $(
+            impl ToSexpr for $ty {
+                fn to_sexpr(&self) -> Sexpr {
+                    match i64::try_from(*self) {
+                        Ok(value) => Sexpr::Integer(value),
+                        Err(_) => Sexpr::List(vec![Sexpr::symbol("unsigned"), Sexpr::String(self.to_string())]),
+                    }
+                }
+            }
+
+            impl FromSexpr for $ty {
+                fn from_sexpr(sexpr: &Sexpr) -> ConvertResult<Self> {
+                    let invalid = |value: String| ConvertError::InvalidValue { field: stringify!($ty), value };
+                    match sexpr {
+                        Sexpr::Integer(i) => (*i).try_into().map_err(|_| invalid(i.to_string())),
+                        Sexpr::Symbol(s) => s.parse().map_err(|_| invalid(s.clone())),
+                        Sexpr::List(items) => match items.as_slice() {
+                            [Sexpr::Symbol(tag), Sexpr::String(s)] if tag == "unsigned" && !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) =>
+                                s.parse().map_err(|_| invalid(s.clone())),
+                            _ => Err(ConvertError::type_mismatch(stringify!($ty), sexpr)),
+                        },
+                        _ => Err(ConvertError::type_mismatch(stringify!($ty), sexpr)),
+                    }
+                }
+            }
+        )+
+    };
+}
+
+// Values above i64::MAX use the additive (unsigned "decimal-digits") form.
+impl_unsigned_tosexpr!(u8, u16, u32, u64, usize);
 
 macro_rules! impl_float_tosexpr {
     ($($ty:ty),+) => {
@@ -264,43 +299,43 @@ mod tests {
     #[test]
     fn test_bool_from_sexpr_t() {
         let sexpr = Sexpr::Symbol("t".to_string());
-        assert_eq!(bool::from_sexpr(&sexpr).unwrap(), true);
+        assert!(bool::from_sexpr(&sexpr).unwrap());
     }
 
     #[test]
     fn test_bool_from_sexpr_true() {
         let sexpr = Sexpr::Symbol("true".to_string());
-        assert_eq!(bool::from_sexpr(&sexpr).unwrap(), true);
+        assert!(bool::from_sexpr(&sexpr).unwrap());
     }
 
     #[test]
     fn test_bool_from_sexpr_hash_t() {
         let sexpr = Sexpr::Symbol("#t".to_string());
-        assert_eq!(bool::from_sexpr(&sexpr).unwrap(), true);
+        assert!(bool::from_sexpr(&sexpr).unwrap());
     }
 
     #[test]
     fn test_bool_from_sexpr_nil() {
         let sexpr = Sexpr::Symbol("nil".to_string());
-        assert_eq!(bool::from_sexpr(&sexpr).unwrap(), false);
+        assert!(!bool::from_sexpr(&sexpr).unwrap());
     }
 
     #[test]
     fn test_bool_from_sexpr_false() {
         let sexpr = Sexpr::Symbol("false".to_string());
-        assert_eq!(bool::from_sexpr(&sexpr).unwrap(), false);
+        assert!(!bool::from_sexpr(&sexpr).unwrap());
     }
 
     #[test]
     fn test_bool_from_sexpr_hash_f() {
         let sexpr = Sexpr::Symbol("#f".to_string());
-        assert_eq!(bool::from_sexpr(&sexpr).unwrap(), false);
+        assert!(!bool::from_sexpr(&sexpr).unwrap());
     }
 
     #[test]
     fn test_bool_from_sexpr_bool_variant() {
-        assert_eq!(bool::from_sexpr(&Sexpr::Bool(true)).unwrap(), true);
-        assert_eq!(bool::from_sexpr(&Sexpr::Bool(false)).unwrap(), false);
+        assert!(bool::from_sexpr(&Sexpr::Bool(true)).unwrap());
+        assert!(!bool::from_sexpr(&Sexpr::Bool(false)).unwrap());
     }
 
     #[test]
@@ -360,7 +395,7 @@ mod tests {
 
     #[test]
     fn test_f64_to_sexpr() {
-        assert_eq!(3.14f64.to_sexpr(), Sexpr::Float(3.14));
+        assert_eq!(3.25f64.to_sexpr(), Sexpr::Float(3.25));
     }
 
     #[test]
@@ -375,8 +410,8 @@ mod tests {
 
     #[test]
     fn test_f64_from_sexpr_float() {
-        let sexpr = Sexpr::Float(3.14);
-        assert!((f64::from_sexpr(&sexpr).unwrap() - 3.14).abs() < 0.0001);
+        let sexpr = Sexpr::Float(3.25);
+        assert!((f64::from_sexpr(&sexpr).unwrap() - 3.25).abs() < 0.0001);
     }
 
     #[test]
@@ -515,7 +550,7 @@ mod tests {
 
     #[test]
     fn test_f64_round_trip() {
-        let original = -3.14159f64;
+        let original = -3.125f64;
         let sexpr = original.to_sexpr();
         let parsed = f64::from_sexpr(&sexpr).unwrap();
         assert!((original - parsed).abs() < 0.00001);

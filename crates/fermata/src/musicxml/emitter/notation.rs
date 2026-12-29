@@ -48,12 +48,24 @@ pub(crate) fn emit_notations(w: &mut XmlWriter, notations: &Notations) -> Result
             NotationContent::Tied(tied) => emit_tied(w, tied)?,
             NotationContent::Slur(slur) => emit_slur(w, slur)?,
             NotationContent::Tuplet(tuplet) => emit_tuplet(w, tuplet)?,
-            NotationContent::Glissando(_glissando) => {
-                // TODO: Implement glissando
-            }
-            NotationContent::Slide(_slide) => {
-                // TODO: Implement slide
-            }
+            NotationContent::Glissando(g) => emit_line(
+                w,
+                "glissando",
+                &g.r#type,
+                g.number,
+                g.line_type,
+                &g.position,
+                g.text.as_deref(),
+            )?,
+            NotationContent::Slide(g) => emit_line(
+                w,
+                "slide",
+                &g.r#type,
+                g.number,
+                g.line_type,
+                &g.position,
+                g.text.as_deref(),
+            )?,
             NotationContent::Ornaments(ornaments) => {
                 emit_ornaments(w, ornaments)?;
             }
@@ -96,6 +108,31 @@ pub(crate) fn emit_notations(w: &mut XmlWriter, notations: &Notations) -> Result
     w.end_element("notations")
         .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
     Ok(())
+}
+
+fn emit_line(
+    w: &mut XmlWriter,
+    name: &str,
+    kind: &crate::ir::common::StartStop,
+    number: Option<u8>,
+    line_type: Option<crate::ir::common::LineType>,
+    position: &crate::ir::common::Position,
+    text: Option<&str>,
+) -> Result<(), EmitError> {
+    let mut elem = super::note::position_attrs(ElementBuilder::new(name), position)
+        .attr("type", start_stop_to_string(kind));
+    elem = elem.optional_attr("number", &number);
+    if let Some(line_type) = line_type {
+        elem = elem.attr("line-type", line_type_to_string(&line_type));
+    }
+    w.write_start(elem)
+        .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+    if let Some(text) = text {
+        w.write_text(text)
+            .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+    }
+    w.end_element(name)
+        .map_err(|e| EmitError::XmlWrite(e.to_string()))
 }
 
 /// Emit a tied element (visual tie, not playback tie).

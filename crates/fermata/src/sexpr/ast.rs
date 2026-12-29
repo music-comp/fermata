@@ -245,7 +245,7 @@ impl Sexpr {
     /// let i = Sexpr::Integer(42);
     /// assert_eq!(i.as_integer(), Some(42));
     ///
-    /// let f = Sexpr::Float(3.14);
+    /// let f = Sexpr::Float(3.25);
     /// assert_eq!(f.as_integer(), None);
     /// ```
     pub fn as_integer(&self) -> Option<i64> {
@@ -262,8 +262,8 @@ impl Sexpr {
     /// ```
     /// use fermata::sexpr::Sexpr;
     ///
-    /// let f = Sexpr::Float(3.14);
-    /// assert_eq!(f.as_float(), Some(3.14));
+    /// let f = Sexpr::Float(3.25);
+    /// assert_eq!(f.as_float(), Some(3.25));
     ///
     /// let i = Sexpr::Integer(42);
     /// assert_eq!(i.as_float(), None);
@@ -334,7 +334,7 @@ impl Sexpr {
     /// use fermata::sexpr::Sexpr;
     ///
     /// assert_eq!(Sexpr::Integer(42).as_number(), Some(42.0));
-    /// assert_eq!(Sexpr::Float(3.14).as_number(), Some(3.14));
+    /// assert_eq!(Sexpr::Float(3.25).as_number(), Some(3.25));
     /// assert_eq!(Sexpr::symbol("foo").as_number(), None);
     /// ```
     pub fn as_number(&self) -> Option<f64> {
@@ -781,7 +781,7 @@ mod tests {
 
     #[test]
     fn test_as_integer_none() {
-        let f = Sexpr::Float(3.14);
+        let f = Sexpr::Float(3.25);
         assert_eq!(f.as_integer(), None);
     }
 
@@ -789,8 +789,8 @@ mod tests {
 
     #[test]
     fn test_float_creation() {
-        let f = Sexpr::Float(3.14);
-        assert_eq!(f, Sexpr::Float(3.14));
+        let f = Sexpr::Float(3.25);
+        assert_eq!(f, Sexpr::Float(3.25));
     }
 
     #[test]
@@ -947,8 +947,8 @@ mod tests {
 
     #[test]
     fn test_as_number_float() {
-        let f = Sexpr::Float(3.14);
-        assert!((f.as_number().unwrap() - 3.14).abs() < 0.0001);
+        let f = Sexpr::Float(3.25);
+        assert!((f.as_number().unwrap() - 3.25).abs() < 0.0001);
     }
 
     #[test]

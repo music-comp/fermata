@@ -116,11 +116,17 @@ fn escape_string(s: &str) -> String {
 
 /// Format a float, omitting decimal point for whole numbers.
 fn format_float(f: f64) -> String {
-    if f.fract() == 0.0 {
-        format!("{}", f as i64)
-    } else {
-        format!("{}", f)
+    if !f.is_finite() {
+        return "#<nonfinite>".to_string();
     }
+    // Preserve the handwritten score dialect's integer-looking values.
+    let text = format!("{f:?}");
+    if let Some(integer) = text.strip_suffix(".0") {
+        if f != 0.0 || !f.is_sign_negative() {
+            return integer.to_string();
+        }
+    }
+    text
 }
 
 // === Score-Level Printers ===

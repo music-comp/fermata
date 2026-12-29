@@ -40,7 +40,19 @@ use super::notation::emit_notations;
 /// 14. notations*
 /// 15. lyric*
 pub(crate) fn emit_note(w: &mut XmlWriter, note: &Note) -> Result<(), EmitError> {
-    w.start_element("note")
+    let mut elem = position_attrs(ElementBuilder::new("note"), &note.position);
+    elem = elem
+        .optional_attr("dynamics", &note.dynamics)
+        .optional_attr("end-dynamics", &note.end_dynamics)
+        .optional_attr("attack", &note.attack)
+        .optional_attr("release", &note.release);
+    if let Some(value) = note.pizzicato {
+        elem = elem.attr("pizzicato", if value { "yes" } else { "no" });
+    }
+    if let Some(ref value) = note.print_object {
+        elem = elem.attr("print-object", yes_no_to_string(value));
+    }
+    w.write_start(elem)
         .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
 
     // Handle the three content variants
@@ -95,10 +107,18 @@ pub(crate) fn emit_note(w: &mut XmlWriter, note: &Note) -> Result<(), EmitError>
 
     // type
     if let Some(ref note_type) = note.r#type {
-        let elem = ElementBuilder::new("type");
-        // size attribute if present
-        if let Some(ref _size) = note_type.size {
-            // size attribute would go here if needed
+        let mut elem = ElementBuilder::new("type");
+        if let Some(size) = note_type.size {
+            use crate::ir::common::SymbolSize;
+            elem = elem.attr(
+                "size",
+                match size {
+                    SymbolSize::Full => "full",
+                    SymbolSize::Cue => "cue",
+                    SymbolSize::GraceCue => "grace-cue",
+                    SymbolSize::Large => "large",
+                },
+            );
         }
         w.write_start(elem)
             .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
@@ -109,8 +129,12 @@ pub(crate) fn emit_note(w: &mut XmlWriter, note: &Note) -> Result<(), EmitError>
     }
 
     // dot*
-    for _dot in &note.dots {
-        w.empty_element("dot")
+    for dot in &note.dots {
+        let mut elem = position_attrs(ElementBuilder::new("dot"), &dot.position);
+        if let Some(ref placement) = dot.placement {
+            elem = elem.attr("placement", above_below_to_string(placement));
+        }
+        w.empty_element_with_attrs(elem)
             .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
     }
 
@@ -158,6 +182,23 @@ pub(crate) fn emit_note(w: &mut XmlWriter, note: &Note) -> Result<(), EmitError>
     w.end_element("note")
         .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
     Ok(())
+}
+
+pub(super) fn position_attrs(
+    mut elem: ElementBuilder,
+    position: &crate::ir::common::Position,
+) -> ElementBuilder {
+    for (name, value) in [
+        ("default-x", position.default_x),
+        ("default-y", position.default_y),
+        ("relative-x", position.relative_x),
+        ("relative-y", position.relative_y),
+    ] {
+        if let Some(value) = value {
+            elem = elem.attr(name, &value.to_string());
+        }
+    }
+    elem
 }
 
 /// Emit a grace element.

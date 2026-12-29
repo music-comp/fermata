@@ -41,7 +41,8 @@ mod writer;
 
 pub use divisions::{
     STANDARD_DIVISIONS, apply_dots, apply_time_modification, calculate_duration,
-    note_type_to_divisions,
+    note_type_to_divisions, try_apply_dots, try_apply_time_modification, try_calculate_duration,
+    try_note_type_to_divisions,
 };
 pub use emitter::{emit_score, note_type_value_to_string};
 pub use parser::parse_score;

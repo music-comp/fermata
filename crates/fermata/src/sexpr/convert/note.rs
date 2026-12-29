@@ -388,8 +388,12 @@ impl ToSexpr for Note {
             builder = builder.kwarg_list("beams", &self.beams);
         }
 
-        // Notations and Lyrics are covered in Milestone 3
-        // Their trait implementations will be added then
+        if !self.notations.is_empty() {
+            builder = builder.kwarg_list("notations", &self.notations);
+        }
+        if !self.lyrics.is_empty() {
+            builder = builder.kwarg_list("lyrics", &self.lyrics);
+        }
 
         builder.build()
     }
@@ -428,9 +432,8 @@ impl FromSexpr for Note {
             notehead: optional_kwarg(list, "notehead")?,
             staff: optional_kwarg(list, "staff")?,
             beams: optional_kwarg(list, "beams")?.unwrap_or_default(),
-            // Notations and Lyrics are covered in Milestone 3
-            notations: vec![],
-            lyrics: vec![],
+            notations: optional_kwarg(list, "notations")?.unwrap_or_default(),
+            lyrics: optional_kwarg(list, "lyrics")?.unwrap_or_default(),
         })
     }
 }

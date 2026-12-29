@@ -5569,8 +5569,7 @@ mod tests {
 
     #[test]
     fn test_notation_content_dynamics() {
-        use crate::ir::direction::Dynamics;
-        let nc = NotationContent::Dynamics(Box::new(Dynamics::default()));
+        let nc = NotationContent::Dynamics(Box::default());
         let sexpr = nc.to_sexpr();
         let parsed = NotationContent::from_sexpr(&sexpr).unwrap();
         matches!(parsed, NotationContent::Dynamics(_));

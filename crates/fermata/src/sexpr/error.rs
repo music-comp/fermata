@@ -158,7 +158,7 @@ fn describe_sexpr(sexpr: &Sexpr) -> String {
         Sexpr::Keyword(k) => format!("keyword ':{}'", k),
         Sexpr::String(s) => {
             if s.len() > 20 {
-                format!("string \"{}...\"", &s[..17])
+                format!("string \"{}...\"", s.chars().take(17).collect::<String>())
             } else {
                 format!("string \"{}\"", s)
             }
@@ -285,9 +285,9 @@ mod tests {
 
     #[test]
     fn test_convert_error_type_mismatch_float() {
-        let sexpr = Sexpr::Float(3.14);
+        let sexpr = Sexpr::Float(3.25);
         let err = ConvertError::type_mismatch("string", &sexpr);
-        assert!(err.to_string().contains("float 3.14"));
+        assert!(err.to_string().contains("float 3.25"));
     }
 
     #[test]

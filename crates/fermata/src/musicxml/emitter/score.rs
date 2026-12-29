@@ -741,29 +741,281 @@ pub(crate) fn emit_score_part(w: &mut XmlWriter, sp: &ScorePart) -> Result<(), E
     w.write_start(elem)
         .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
 
-    // part-name is required
-    w.text_element("part-name", &sp.part_name.value)
-        .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
-
-    // TODO: part-name-display
-    // TODO: part-abbreviation
-    // TODO: part-abbreviation-display
-    // TODO: group
-    // TODO: score-instrument
-    // TODO: midi-device
-    // TODO: midi-instrument
-
+    if let Some(ref id) = sp.identification {
+        emit_identification(w, id)?;
+    }
+    emit_part_name(w, "part-name", &sp.part_name)?;
+    if let Some(ref display) = sp.part_name_display {
+        emit_name_display(w, "part-name-display", display)?;
+    }
+    if let Some(ref name) = sp.part_abbreviation {
+        emit_part_name(w, "part-abbreviation", name)?;
+    }
+    if let Some(ref display) = sp.part_abbreviation_display {
+        emit_name_display(w, "part-abbreviation-display", display)?;
+    }
+    for group in &sp.group {
+        w.text_element("group", group)
+            .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+    }
+    for inst in &sp.score_instruments {
+        w.write_start(ElementBuilder::new("score-instrument").attr("id", &inst.id))
+            .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+        w.text_element("instrument-name", &inst.instrument_name)
+            .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+        if let Some(ref v) = inst.instrument_abbreviation {
+            w.text_element("instrument-abbreviation", v)
+                .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+        }
+        if let Some(ref v) = inst.instrument_sound {
+            w.text_element("instrument-sound", v)
+                .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+        }
+        if let Some(ref v) = inst.solo_or_ensemble {
+            match v {
+                crate::ir::part::SoloOrEnsemble::Solo => w.empty_element("solo"),
+                crate::ir::part::SoloOrEnsemble::Ensemble(n) => {
+                    w.text_element("ensemble", &n.to_string())
+                }
+            }
+            .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+        }
+        if let Some(ref v) = inst.virtual_instrument {
+            w.start_element("virtual-instrument")
+                .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+            if let Some(ref text) = v.virtual_library {
+                w.text_element("virtual-library", text)
+                    .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+            }
+            if let Some(ref text) = v.virtual_name {
+                w.text_element("virtual-name", text)
+                    .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+            }
+            w.end_element("virtual-instrument")
+                .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+        }
+        w.end_element("score-instrument")
+            .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+    }
+    for device in &sp.midi_devices {
+        let mut elem = ElementBuilder::new("midi-device").optional_attr("port", &device.port);
+        if let Some(ref id) = device.id {
+            elem = elem.attr("id", id);
+        }
+        w.write_start(elem)
+            .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+        w.write_text(&device.value)
+            .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+        w.end_element("midi-device")
+            .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+    }
+    for inst in &sp.midi_instruments {
+        w.write_start(ElementBuilder::new("midi-instrument").attr("id", &inst.id))
+            .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+        macro_rules! field {
+            ($name:literal, $value:expr) => {
+                if let Some(value) = $value {
+                    w.text_element($name, &value.to_string())
+                        .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+                }
+            };
+        }
+        field!("midi-channel", inst.midi_channel);
+        field!("midi-name", &inst.midi_name);
+        field!("midi-bank", inst.midi_bank);
+        field!("midi-program", inst.midi_program);
+        field!("midi-unpitched", inst.midi_unpitched);
+        field!("volume", inst.volume);
+        field!("pan", inst.pan);
+        field!("elevation", inst.elevation);
+        w.end_element("midi-instrument")
+            .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+    }
     w.end_element("score-part")
         .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
     Ok(())
 }
 
-/// Emit a part-group element (stub).
-pub(crate) fn emit_part_group(w: &mut XmlWriter, _pg: &PartGroup) -> Result<(), EmitError> {
-    // TODO: implement part-group emission
-    // For now, this is a stub that does nothing
-    let _ = w;
-    Ok(())
+fn style_attrs(mut elem: ElementBuilder, style: &crate::ir::common::PrintStyle) -> ElementBuilder {
+    elem = super::note::position_attrs(elem, &style.position);
+    if let Some(ref color) = style.color {
+        elem = elem.attr("color", color);
+    }
+    if let Some(ref family) = style.font.font_family {
+        elem = elem.attr("font-family", family);
+    }
+    if let Some(value) = style.font.font_style {
+        elem = elem.attr(
+            "font-style",
+            match value {
+                crate::ir::common::FontStyle::Normal => "normal",
+                crate::ir::common::FontStyle::Italic => "italic",
+            },
+        );
+    }
+    if let Some(ref value) = style.font.font_size {
+        elem = elem.attr("font-size", &font_size_to_string(value));
+    }
+    if let Some(value) = style.font.font_weight {
+        elem = elem.attr(
+            "font-weight",
+            match value {
+                crate::ir::common::FontWeight::Normal => "normal",
+                crate::ir::common::FontWeight::Bold => "bold",
+            },
+        );
+    }
+    elem
+}
+
+fn emit_part_name(
+    w: &mut XmlWriter,
+    tag: &str,
+    name: &crate::ir::part::PartName,
+) -> Result<(), EmitError> {
+    let mut elem = style_attrs(ElementBuilder::new(tag), &name.print_style);
+    if let Some(ref value) = name.print_object {
+        elem = elem.attr("print-object", yes_no_to_string(value));
+    }
+    if let Some(ref value) = name.justify {
+        elem = elem.attr("justify", left_center_right_to_string(value));
+    }
+    w.write_start(elem)
+        .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+    w.write_text(&name.value)
+        .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+    w.end_element(tag)
+        .map_err(|e| EmitError::XmlWrite(e.to_string()))
+}
+
+fn emit_name_display(
+    w: &mut XmlWriter,
+    tag: &str,
+    display: &crate::ir::part::NameDisplay,
+) -> Result<(), EmitError> {
+    use crate::ir::part::NameDisplayContent;
+    let mut elem = ElementBuilder::new(tag);
+    if let Some(ref value) = display.print_object {
+        elem = elem.attr("print-object", yes_no_to_string(value));
+    }
+    w.write_start(elem)
+        .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+    for content in &display.content {
+        let (name, elem, text) = match content {
+            NameDisplayContent::DisplayText(text) => {
+                let mut elem = style_attrs(ElementBuilder::new("display-text"), &text.print_style);
+                if let Some(ref lang) = text.lang {
+                    elem = elem.attr("xml:lang", lang);
+                }
+                ("display-text", elem, text.value.clone())
+            }
+            NameDisplayContent::AccidentalText(text) => (
+                "accidental-text",
+                style_attrs(ElementBuilder::new("accidental-text"), &text.print_style),
+                super::helpers::accidental_value_to_string(&text.value).to_string(),
+            ),
+        };
+        w.write_start(elem)
+            .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+        w.write_text(&text)
+            .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+        w.end_element(name)
+            .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+    }
+    w.end_element(tag)
+        .map_err(|e| EmitError::XmlWrite(e.to_string()))
+}
+
+/// Emit a part-group element.
+pub(crate) fn emit_part_group(w: &mut XmlWriter, pg: &PartGroup) -> Result<(), EmitError> {
+    use crate::ir::part::GroupBarlineValue;
+    let mut elem = ElementBuilder::new("part-group")
+        .attr("type", super::helpers::start_stop_to_string(&pg.r#type));
+    if let Some(ref number) = pg.number {
+        elem = elem.attr("number", number);
+    }
+    w.write_start(elem)
+        .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+    for (tag, name) in [
+        ("group-name", &pg.group_name),
+        ("group-abbreviation", &pg.group_abbreviation),
+    ] {
+        if let Some(name) = name {
+            let mut elem = style_attrs(ElementBuilder::new(tag), &name.print_style);
+            if let Some(ref justify) = name.justify {
+                elem = elem.attr("justify", left_center_right_to_string(justify));
+            }
+            w.write_start(elem)
+                .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+            w.write_text(&name.value)
+                .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+            w.end_element(tag)
+                .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+        }
+        let display = if tag == "group-name" {
+            &pg.group_name_display
+        } else {
+            &pg.group_abbreviation_display
+        };
+        if let Some(display) = display {
+            emit_name_display(
+                w,
+                if tag == "group-name" {
+                    "group-name-display"
+                } else {
+                    "group-abbreviation-display"
+                },
+                display,
+            )?;
+        }
+    }
+    if let Some(ref symbol) = pg.group_symbol {
+        use crate::ir::attributes::GroupSymbolValue;
+        let mut elem =
+            super::note::position_attrs(ElementBuilder::new("group-symbol"), &symbol.position);
+        if let Some(ref color) = symbol.color {
+            elem = elem.attr("color", color);
+        }
+        w.write_start(elem)
+            .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+        w.write_text(match symbol.value {
+            GroupSymbolValue::None => "none",
+            GroupSymbolValue::Brace => "brace",
+            GroupSymbolValue::Line => "line",
+            GroupSymbolValue::Bracket => "bracket",
+            GroupSymbolValue::Square => "square",
+        })
+        .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+        w.end_element("group-symbol")
+            .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+    }
+    if let Some(ref barline) = pg.group_barline {
+        let mut elem = ElementBuilder::new("group-barline");
+        if let Some(ref color) = barline.color {
+            elem = elem.attr("color", color);
+        }
+        w.write_start(elem)
+            .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+        w.write_text(match barline.value {
+            GroupBarlineValue::Yes => "yes",
+            GroupBarlineValue::No => "no",
+            GroupBarlineValue::Mensurstrich => "Mensurstrich",
+        })
+        .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+        w.end_element("group-barline")
+            .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+    }
+    if pg.group_time.is_some() {
+        w.empty_element("group-time")
+            .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+    }
+    if pg.editorial != crate::ir::common::Editorial::default() {
+        return Err(EmitError::InvalidData(
+            "unsupported part-group editorial".into(),
+        ));
+    }
+    w.end_element("part-group")
+        .map_err(|e| EmitError::XmlWrite(e.to_string()))
 }
 
 /// Emit a part element.

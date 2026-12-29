@@ -13,7 +13,7 @@ use crate::ir::part::{
     NameDisplay, NameDisplayContent, Part, PartGroup, PartList, PartListElement, PartName,
     ScoreInstrument, ScorePart, SoloOrEnsemble, VirtualInstrument,
 };
-use crate::ir::score::{Credit, CreditContent, CreditWords, ScorePartwise, Work};
+use crate::ir::score::{Credit, CreditContent, CreditWords, Defaults, ScorePartwise, Work};
 use crate::sexpr::{ListBuilder, Sexpr, ToSexpr};
 
 // ============================================================================
@@ -24,8 +24,16 @@ impl ToSexpr for ScorePartwise {
     fn to_sexpr(&self) -> Sexpr {
         let mut builder = ListBuilder::new("score");
 
-        // Metadata
+        // The score dialect retains the legacy title keys and adds complete metadata.
+        builder = builder.kwarg_opt("version", &self.version);
+        if let Some(ref identification) = self.identification {
+            builder = builder.kwarg_raw("identification", identification.to_sexpr());
+        }
+        if let Some(ref defaults) = self.defaults {
+            builder = builder.kwarg_raw("defaults", defaults.to_sexpr());
+        }
         if let Some(ref work) = self.work {
+            builder = builder.kwarg_raw("work", work.to_sexpr());
             if let Some(ref title) = work.work_title {
                 builder = builder.kwarg("title", title);
             }
@@ -68,6 +76,7 @@ impl ToSexpr for Work {
         ListBuilder::new("work")
             .kwarg_opt("number", &self.work_number)
             .kwarg_opt("title", &self.work_title)
+            .kwarg_opt("opus", &self.opus)
             .build()
     }
 }
@@ -85,15 +94,7 @@ impl ToSexpr for Credit {
         }
 
         for content in &self.content {
-            match content {
-                CreditContent::CreditType(t) => {
-                    builder = builder.kwarg("type", t);
-                }
-                CreditContent::CreditWords(words) => {
-                    builder = builder.arg(words.to_sexpr());
-                }
-                _ => {} // Skip other credit content for now
-            }
+            builder = builder.arg(content.to_sexpr());
         }
 
         builder.build()
@@ -104,6 +105,11 @@ impl ToSexpr for CreditWords {
     fn to_sexpr(&self) -> Sexpr {
         ListBuilder::new("credit-words")
             .kwarg("text", &self.value)
+            .kwarg("print-style", &self.print_style)
+            .kwarg_opt("justify", &self.justify)
+            .kwarg_opt("halign", &self.halign)
+            .kwarg_opt("valign", &self.valign)
+            .kwarg_opt("lang", &self.lang)
             .build()
     }
 }
@@ -139,8 +145,16 @@ impl ToSexpr for ScorePart {
             .kwarg("id", &self.id)
             .kwarg("name", &self.part_name.value);
 
+        builder = builder.kwarg_raw("part-name", self.part_name.to_sexpr());
+        builder = builder.kwarg_opt("identification", &self.identification);
+        builder = builder.kwarg_opt("name-display", &self.part_name_display);
+        builder = builder.kwarg_opt("abbreviation-display", &self.part_abbreviation_display);
+        builder = builder.kwarg_list("groups", &self.group);
+        builder = builder.kwarg_list("midi-devices", &self.midi_devices);
         if let Some(ref abbrev) = self.part_abbreviation {
-            builder = builder.kwarg("abbreviation", &abbrev.value);
+            builder = builder
+                .kwarg("abbreviation", &abbrev.value)
+                .kwarg_raw("part-abbreviation", abbrev.to_sexpr());
         }
 
         for instrument in &self.score_instruments {
@@ -159,13 +173,17 @@ impl ToSexpr for PartName {
     fn to_sexpr(&self) -> Sexpr {
         ListBuilder::new("part-name")
             .kwarg("value", &self.value)
+            .kwarg("print-style", &self.print_style)
+            .kwarg_opt("print-object", &self.print_object)
+            .kwarg_opt("justify", &self.justify)
             .build()
     }
 }
 
 impl ToSexpr for NameDisplay {
     fn to_sexpr(&self) -> Sexpr {
-        let mut builder = ListBuilder::new("name-display");
+        let mut builder =
+            ListBuilder::new("name-display").kwarg_opt("print-object", &self.print_object);
 
         for content in &self.content {
             builder = builder.arg(content.to_sexpr());
@@ -180,9 +198,11 @@ impl ToSexpr for NameDisplayContent {
         match self {
             NameDisplayContent::DisplayText(ft) => ListBuilder::new("display-text")
                 .kwarg("text", &ft.value)
+                .kwarg("formatted", ft)
                 .build(),
             NameDisplayContent::AccidentalText(at) => ListBuilder::new("accidental-text")
                 .kwarg("value", &at.value)
+                .kwarg("print-style", &at.print_style)
                 .build(),
         }
     }
@@ -269,6 +289,11 @@ impl ToSexpr for PartGroup {
         if let Some(ref name) = self.group_name {
             builder = builder.arg(name.to_sexpr());
         }
+        builder = builder.kwarg_opt("name-display", &self.group_name_display);
+        builder = builder.kwarg_opt("abbreviation", &self.group_abbreviation);
+        builder = builder.kwarg_opt("abbreviation-display", &self.group_abbreviation_display);
+        builder = builder.kwarg("group-time", &self.group_time.is_some());
+        builder = builder.kwarg("editorial", &self.editorial);
 
         if let Some(ref symbol) = self.group_symbol {
             builder = builder.arg(symbol.to_sexpr());
@@ -286,6 +311,8 @@ impl ToSexpr for GroupName {
     fn to_sexpr(&self) -> Sexpr {
         ListBuilder::new("group-name")
             .kwarg("value", &self.value)
+            .kwarg("print-style", &self.print_style)
+            .kwarg_opt("justify", &self.justify)
             .build()
     }
 }
@@ -294,6 +321,8 @@ impl ToSexpr for GroupSymbol {
     fn to_sexpr(&self) -> Sexpr {
         ListBuilder::new("group-symbol")
             .kwarg("value", &self.value)
+            .kwarg("position", &self.position)
+            .kwarg_opt("color", &self.color)
             .build()
     }
 }
@@ -302,6 +331,7 @@ impl ToSexpr for GroupBarline {
     fn to_sexpr(&self) -> Sexpr {
         ListBuilder::new("group-barline")
             .kwarg("value", &self.value)
+            .kwarg_opt("color", &self.color)
             .build()
     }
 }
@@ -341,6 +371,7 @@ impl ToSexpr for Measure {
         let mut builder = ListBuilder::new("measure")
             .kwarg("number", &self.number)
             .kwarg_opt("implicit", &self.implicit)
+            .kwarg_opt("non-controlling", &self.non_controlling)
             .kwarg_opt("width", &self.width);
 
         for element in &self.content {
@@ -364,6 +395,104 @@ impl ToSexpr for MusicDataElement {
             MusicDataElement::Direction(direction) => direction.to_sexpr(),
             MusicDataElement::Attributes(attributes) => attributes.to_sexpr(),
             MusicDataElement::Barline(barline) => barline.to_sexpr(),
+        }
+    }
+}
+
+// Field-preserving structural representations of score metadata.
+macro_rules! metadata {
+    ($ty:ty, $head:literal, fields [$($field:ident => $name:literal),*], optional [$($opt:ident => $oname:literal),*], lists [$($list:ident => $lname:literal),*]) => {
+        impl ToSexpr for $ty {
+            fn to_sexpr(&self) -> Sexpr {
+                ListBuilder::new($head)
+                    $(.kwarg($name, &self.$field))*
+                    $(.kwarg_opt($oname, &self.$opt))*
+                    $(.kwarg_list($lname, &self.$list))*
+                    .build()
+            }
+        }
+    };
+}
+use crate::ir::common::{
+    Editorial, Encoding, EncodingContent, Identification, Level, Miscellaneous, MiscellaneousField,
+    Supports, TypedText,
+};
+use crate::ir::score::{
+    Appearance, Bookmark, CreditImage, CreditSymbol, Distance, Divider, LineWidth, Link, LyricFont,
+    LyricLanguage, MarginType, NoteSize, NoteSizeType, Opus, OtherAppearance, PageLayout,
+    PageMargins, Scaling, StaffLayout, SystemDividers, SystemLayout, SystemMargins,
+};
+metadata!(Opus, "opus", fields [href => "href"], optional [], lists []);
+metadata!(TypedText, "typed-text", fields [value => "value"], optional [r#type => "type"], lists []);
+metadata!(Identification, "identification", fields [], optional [encoding => "encoding", source => "source", miscellaneous => "miscellaneous"], lists [creators => "creators", rights => "rights", relations => "relations"]);
+metadata!(Encoding, "encoding", fields [], optional [], lists [content => "content"]);
+metadata!(Supports, "supports", fields [r#type => "type", element => "element"], optional [attribute => "attribute", value => "value"], lists []);
+metadata!(Miscellaneous, "miscellaneous", fields [], optional [], lists [fields => "fields"]);
+metadata!(MiscellaneousField, "miscellaneous-field", fields [name => "name", value => "value"], optional [], lists []);
+metadata!(Editorial, "editorial", fields [], optional [footnote => "footnote", level => "level"], lists []);
+metadata!(Level, "level", fields [value => "value"], optional [reference => "reference"], lists []);
+metadata!(Scaling, "scaling", fields [millimeters => "millimeters", tenths => "tenths"], optional [], lists []);
+metadata!(Defaults, "defaults", fields [], optional [scaling => "scaling", page_layout => "page-layout", system_layout => "system-layout", appearance => "appearance", music_font => "music-font", word_font => "word-font"], lists [staff_layout => "staff-layout", lyric_fonts => "lyric-fonts", lyric_languages => "lyric-languages"]);
+metadata!(PageLayout, "page-layout", fields [], optional [page_height => "page-height", page_width => "page-width"], lists [page_margins => "page-margins"]);
+metadata!(PageMargins, "page-margins", fields [left => "left", right => "right", top => "top", bottom => "bottom"], optional [r#type => "type"], lists []);
+metadata!(SystemLayout, "system-layout", fields [], optional [system_margins => "system-margins", system_distance => "system-distance", top_system_distance => "top-system-distance", system_dividers => "system-dividers"], lists []);
+metadata!(SystemMargins, "system-margins", fields [left => "left", right => "right"], optional [], lists []);
+metadata!(SystemDividers, "system-dividers", fields [], optional [left_divider => "left", right_divider => "right"], lists []);
+metadata!(Divider, "divider", fields [print_style => "print-style"], optional [print_object => "print-object"], lists []);
+metadata!(StaffLayout, "staff-layout", fields [], optional [number => "number", staff_distance => "staff-distance"], lists []);
+metadata!(Appearance, "appearance", fields [], optional [], lists [line_widths => "line-widths", note_sizes => "note-sizes", distances => "distances", other_appearances => "other-appearances"]);
+metadata!(LineWidth, "line-width", fields [r#type => "type", value => "value"], optional [], lists []);
+metadata!(NoteSize, "note-size", fields [r#type => "type", value => "value"], optional [], lists []);
+metadata!(Distance, "distance", fields [r#type => "type", value => "value"], optional [], lists []);
+metadata!(OtherAppearance, "other-appearance", fields [r#type => "type", value => "value"], optional [], lists []);
+metadata!(LyricFont, "lyric-font", fields [font => "font"], optional [number => "number", name => "name"], lists []);
+metadata!(LyricLanguage, "lyric-language", fields [lang => "lang"], optional [number => "number", name => "name"], lists []);
+metadata!(CreditImage, "credit-image", fields [source => "source", r#type => "type", position => "position"], optional [], lists []);
+metadata!(CreditSymbol, "credit-symbol", fields [value => "value", print_style => "print-style"], optional [justify => "justify", halign => "halign", valign => "valign"], lists []);
+metadata!(Link, "link", fields [href => "href"], optional [r#type => "type", role => "role", title => "title", show => "show", actuate => "actuate", name => "name", element => "element", position => "position"], lists []);
+metadata!(Bookmark, "bookmark", fields [id => "id"], optional [name => "name", element => "element", position => "position"], lists []);
+
+impl ToSexpr for MarginType {
+    fn to_sexpr(&self) -> Sexpr {
+        Sexpr::keyword(match self {
+            Self::Odd => "odd",
+            Self::Even => "even",
+            Self::Both => "both",
+        })
+    }
+}
+impl ToSexpr for NoteSizeType {
+    fn to_sexpr(&self) -> Sexpr {
+        Sexpr::keyword(match self {
+            Self::Cue => "cue",
+            Self::Grace => "grace",
+            Self::GraceCue => "grace-cue",
+            Self::Large => "large",
+        })
+    }
+}
+impl ToSexpr for EncodingContent {
+    fn to_sexpr(&self) -> Sexpr {
+        match self {
+            Self::EncodingDate(v) => ListBuilder::new("encoding-date").arg(v.to_sexpr()).build(),
+            Self::Encoder(v) => ListBuilder::new("encoder").arg(v.to_sexpr()).build(),
+            Self::Software(v) => ListBuilder::new("software").arg(v.to_sexpr()).build(),
+            Self::EncodingDescription(v) => ListBuilder::new("encoding-description")
+                .arg(v.to_sexpr())
+                .build(),
+            Self::Supports(v) => v.to_sexpr(),
+        }
+    }
+}
+impl ToSexpr for CreditContent {
+    fn to_sexpr(&self) -> Sexpr {
+        match self {
+            Self::CreditType(v) => ListBuilder::new("credit-type").arg(v.to_sexpr()).build(),
+            Self::Link(v) => v.to_sexpr(),
+            Self::Bookmark(v) => v.to_sexpr(),
+            Self::CreditImage(v) => v.to_sexpr(),
+            Self::CreditWords(v) => v.to_sexpr(),
+            Self::CreditSymbol(v) => v.to_sexpr(),
         }
     }
 }

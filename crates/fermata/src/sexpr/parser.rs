@@ -8,7 +8,7 @@
 //! - **Symbols**: Unquoted identifiers like `foo`, `note`, `C4`
 //! - **Keywords**: Colon-prefixed identifiers like `:step`, `:octave`
 //! - **Strings**: Double-quoted text with escape sequences: `"hello world"`
-//! - **Numbers**: Integers and floating-point: `42`, `-3.14`
+//! - **Numbers**: Integers and floating-point: `42`, `-3.25`
 //! - **Booleans**: `#t`, `#f`, `true`, `false`, `nil`
 //! - **Lists**: Parenthesized sequences: `(note :pitch C4)`
 //! - **Comments**: Semicolon to end of line: `; this is a comment`
@@ -98,11 +98,23 @@ pub fn parse_spanned(input: &str) -> ParseResult<SpannedSexpr> {
         let (rest, value, children) = if let Some(mut rest) = input.strip_prefix('(') {
             let mut children = Vec::new();
             loop {
-                let (trimmed, _) = skip_ws_and_comments(rest).map_err(|_| ParseError::UnexpectedEof)?;
+                let (trimmed, _) =
+                    skip_ws_and_comments(rest).map_err(|_| ParseError::UnexpectedEof)?;
                 if let Some(after) = trimmed.strip_prefix(')') {
-                    break (after, Sexpr::List(children.iter().map(|child: &SpannedSexpr| child.value.clone()).collect()), children);
+                    break (
+                        after,
+                        Sexpr::List(
+                            children
+                                .iter()
+                                .map(|child: &SpannedSexpr| child.value.clone())
+                                .collect(),
+                        ),
+                        children,
+                    );
                 }
-                if trimmed.is_empty() { return Err(ParseError::UnexpectedEof); }
+                if trimmed.is_empty() {
+                    return Err(ParseError::UnexpectedEof);
+                }
                 let (after, child) = node(source, trimmed)?;
                 children.push(child);
                 rest = after;
@@ -111,11 +123,20 @@ pub fn parse_spanned(input: &str) -> ParseResult<SpannedSexpr> {
             let (rest, value) = sexpr(input).map_err(|err| ParseError::Nom(format!("{err:?}")))?;
             (rest, value, Vec::new())
         };
-        Ok((rest, SpannedSexpr { value, span: start..source.len() - rest.len(), children }))
+        Ok((
+            rest,
+            SpannedSexpr {
+                value,
+                span: start..source.len() - rest.len(),
+                children,
+            },
+        ))
     }
     let (rest, result) = node(input, input)?;
     let (rest, _) = skip_ws_and_comments(rest).map_err(|_| ParseError::UnexpectedEof)?;
-    if !rest.is_empty() { return Err(ParseError::TrailingContent(rest.chars().take(20).collect())); }
+    if !rest.is_empty() {
+        return Err(ParseError::TrailingContent(rest.chars().take(20).collect()));
+    }
     Ok(result)
 }
 
@@ -240,7 +261,10 @@ fn is_keyword_char(c: char) -> bool {
 fn boolean(input: &str) -> IResult<&str, Sexpr> {
     let (rest, value) = alt((value(true, tag("#t")), value(false, tag("#f")))).parse(input)?;
     if rest.chars().next().is_some_and(is_symbol_char) {
-        return Err(nom::Err::Error(nom::error::Error::new(input, nom::error::ErrorKind::Tag)));
+        return Err(nom::Err::Error(nom::error::Error::new(
+            input,
+            nom::error::ErrorKind::Tag,
+        )));
     }
     Ok((rest, Sexpr::Bool(value)))
 }
@@ -263,7 +287,9 @@ fn number(input: &str) -> IResult<&str, Sexpr> {
     let error = || nom::Err::Error(nom::error::Error::new(input, nom::error::ErrorKind::Digit));
     if token.contains(['.', 'e', 'E']) {
         let value = token.parse::<f64>().map_err(|_| error())?;
-        if !value.is_finite() { return Err(error()); }
+        if !value.is_finite() {
+            return Err(error());
+        }
         Ok((rest, Sexpr::Float(value)))
     } else {
         let value = token.parse::<i64>().map_err(|_| error())?;
@@ -406,8 +432,8 @@ mod tests {
 
     #[test]
     fn test_parse_float_positive() {
-        let result = parse("3.14").unwrap();
-        assert_eq!(result, Sexpr::Float(3.14));
+        let result = parse("3.25").unwrap();
+        assert_eq!(result, Sexpr::Float(3.25));
     }
 
     #[test]

@@ -693,6 +693,7 @@ impl ToSexpr for FormattedText {
             builder = builder.kwarg("color", color);
         }
 
+        builder = builder.kwarg("print-style", &self.print_style);
         builder = builder.kwarg_opt("lang", &self.lang);
 
         builder.build()
@@ -720,7 +721,9 @@ impl FromSexpr for FormattedText {
             value: super::require_kwarg(list, "value")?,
             print_style: PrintStyle {
                 position,
-                font: Default::default(),
+                font: optional_kwarg(list, "print-style")?
+                    .map(|style: PrintStyle| style.font)
+                    .unwrap_or_default(),
                 color,
             },
             lang: optional_kwarg(list, "lang")?,
