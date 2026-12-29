@@ -153,3 +153,163 @@ fn test_parse_score_preserves_other_notation_and_empty_heel_toe() {
         score
     );
 }
+
+#[test]
+fn test_parse_emit_attributes_preserves_schema_fields() {
+    use crate::ir::attributes::{MeasureStyleContent, StaffType};
+    use crate::ir::common::StartStop;
+    use crate::ir::measure::MusicDataElement;
+    let body = r#"<attributes><staff-details><staff-type>cue</staff-type><staff-lines>4</staff-lines><staff-tuning line="2"><tuning-step>G</tuning-step><tuning-alter>-0.5</tuning-alter><tuning-octave>3</tuning-octave></staff-tuning></staff-details><measure-style><measure-repeat type="start" slashes="3"/></measure-style><measure-style><beat-repeat type="start" slashes="3"/></measure-style></attributes>"#;
+    let score = musicxml::parse(&document(body)).unwrap();
+    let MusicDataElement::Attributes(attrs) = &score.parts[0].measures[0].content[0] else {
+        panic!("expected attributes")
+    };
+    assert_eq!(attrs.staff_details[0].staff_type, Some(StaffType::Cue));
+    assert_eq!(attrs.staff_details[0].staff_lines, Some(4));
+    assert_eq!(attrs.staff_details[0].staff_tuning[0].line, 2);
+    assert_eq!(
+        attrs.staff_details[0].staff_tuning[0].tuning_alter,
+        Some(-0.5)
+    );
+    assert!(matches!(
+        attrs.measure_styles[0].content,
+        MeasureStyleContent::MeasureRepeat {
+            r#type: StartStop::Start,
+            slashes: Some(3)
+        }
+    ));
+    assert!(matches!(
+        attrs.measure_styles[1].content,
+        MeasureStyleContent::BeatRepeat {
+            r#type: StartStop::Start,
+            slashes: Some(3)
+        }
+    ));
+    let xml = musicxml::emit(&score).unwrap();
+    assert!(xml.contains("<staff-type>cue</staff-type>"));
+    assert!(xml.contains("<measure-repeat type=\"start\" slashes=\"3\""));
+    assert!(xml.contains("<beat-repeat type=\"start\" slashes=\"3\""));
+    assert_eq!(musicxml::parse(&xml).unwrap(), score);
+    for repeat in [
+        r#"<measure-repeat type="start" slashes="3">2</measure-repeat>"#,
+        r#"<beat-repeat type="start" slashes="3">2</beat-repeat>"#,
+        r#"<measure-repeat type="start" slashes="bad"/>"#,
+        r#"<beat-repeat type="start" slashes="bad"/>"#,
+    ] {
+        let xml = document(&format!(
+            "<attributes><measure-style>{repeat}</measure-style></attributes>"
+        ));
+        assert!(musicxml::parse(&xml).is_err(), "{repeat}");
+    }
+    let paired = r#"<attributes><measure-style><measure-repeat type="stop" slashes="2"></measure-repeat></measure-style><measure-style><beat-repeat type="stop" slashes="2"></beat-repeat></measure-style></attributes>"#;
+    let score = musicxml::parse(&document(paired)).unwrap();
+    let xml = musicxml::emit(&score).unwrap();
+    assert!(xml.contains("slashes=\"2\""));
+    assert_eq!(musicxml::parse(&xml).unwrap(), score);
+}
+
+#[test]
+fn test_parse_emit_editorial_preserves_text_and_attributes() {
+    use crate::ir::common::YesNo;
+    use crate::ir::measure::MusicDataElement;
+    let body = r#"<attributes><footnote xml:lang="en" default-x="2">A &amp; B</footnote><level reference="yes">reference</level><divisions>960</divisions></attributes><note><rest/><duration>1</duration><notations><footnote>note text</footnote><level reference="no">detail</level></notations></note>"#;
+    let score = musicxml::parse(&document(body)).unwrap();
+    let MusicDataElement::Attributes(attrs) = &score.parts[0].measures[0].content[0] else {
+        panic!("expected attributes")
+    };
+    let footnote = attrs.editorial.footnote.as_ref().unwrap();
+    assert_eq!(footnote.value, "A & B");
+    assert_eq!(footnote.lang.as_deref(), Some("en"));
+    assert_eq!(footnote.print_style.position.default_x, Some(2.0));
+    assert_eq!(
+        attrs.editorial.level.as_ref().unwrap().reference,
+        Some(YesNo::Yes)
+    );
+    let MusicDataElement::Note(note) = &score.parts[0].measures[0].content[1] else {
+        panic!("expected note")
+    };
+    assert_eq!(
+        note.notations[0].editorial.footnote.as_ref().unwrap().value,
+        "note text"
+    );
+    assert_eq!(
+        note.notations[0]
+            .editorial
+            .level
+            .as_ref()
+            .unwrap()
+            .reference,
+        Some(YesNo::No)
+    );
+    let xml = musicxml::emit(&score).unwrap();
+    assert!(xml.contains("A &amp; B"));
+    assert!(xml.contains("reference=\"yes\""));
+    assert_eq!(musicxml::parse(&xml).unwrap(), score);
+    assert!(
+        musicxml::parse(&document(
+            "<attributes/><note><rest/><duration>1</duration><notations/></note>"
+        ))
+        .is_ok()
+    );
+}
+
+#[test]
+fn test_parse_score_rejects_missing_and_zero_ratios() {
+    for body in [
+        "<attributes><divisions>0</divisions></attributes>",
+        "<attributes><divisions>-1</divisions></attributes>",
+        "<note><rest/><duration>1</duration><time-modification><actual-notes>0</actual-notes><normal-notes>2</normal-notes></time-modification></note>",
+        "<note><rest/><duration>1</duration><time-modification><actual-notes>3</actual-notes><normal-notes>0</normal-notes></time-modification></note>",
+        "<note><rest/><duration>1</duration><time-modification><actual-notes>3</actual-notes></time-modification></note>",
+        "<note><rest/><duration>1</duration><time-modification><normal-notes>2</normal-notes></time-modification></note>",
+    ] {
+        assert!(musicxml::parse(&document(body)).is_err(), "{body}");
+    }
+    let valid = "<note><rest/><duration>640</duration><time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification></note>";
+    let score = musicxml::parse(&document(valid)).unwrap();
+    let xml = musicxml::emit(&score).unwrap();
+    assert!(xml.contains("<duration>640</duration>"));
+    assert_eq!(musicxml::parse(&xml).unwrap(), score);
+}
+
+#[test]
+fn test_emit_attributes_uses_ir_staff_and_repeat_fields() {
+    use crate::ir::attributes::{MeasureStyleContent, StaffType};
+    use crate::ir::measure::MusicDataElement;
+    let body = r#"<attributes><staff-details><staff-type>cue</staff-type><staff-lines>4</staff-lines></staff-details><measure-style><measure-repeat type="start" slashes="3"/></measure-style><measure-style><beat-repeat type="stop" slashes="2"/></measure-style></attributes>"#;
+    let mut score = musicxml::parse(&document(body)).unwrap();
+    let MusicDataElement::Attributes(attrs) = &mut score.parts[0].measures[0].content[0] else {
+        panic!("expected attributes")
+    };
+    attrs.staff_details[0].staff_type = Some(StaffType::Regular);
+    let MeasureStyleContent::MeasureRepeat { slashes, .. } = &mut attrs.measure_styles[0].content
+    else {
+        panic!("expected measure repeat")
+    };
+    *slashes = Some(5);
+    let MeasureStyleContent::BeatRepeat { slashes, .. } = &mut attrs.measure_styles[1].content
+    else {
+        panic!("expected beat repeat")
+    };
+    *slashes = Some(4);
+    let xml = musicxml::emit(&score).unwrap();
+    assert!(xml.contains("<staff-type>regular</staff-type>"));
+    assert!(xml.contains("<measure-repeat type=\"start\" slashes=\"5\""));
+    assert!(xml.contains("<beat-repeat type=\"stop\" slashes=\"4\""));
+}
+
+#[test]
+fn test_parse_score_invalid_fields_report_source_positions() {
+    for body in [
+        "<attributes><divisions>0</divisions></attributes>",
+        "<attributes><measure-style><measure-repeat type=\"start\" slashes=\"3\">2</measure-repeat></measure-style></attributes>",
+        "<attributes><staff-details><staff-type>wrong</staff-type></staff-details></attributes>",
+        "<note><rest/><duration>1</duration><time-modification><actual-notes>0</actual-notes><normal-notes>2</normal-notes></time-modification></note>",
+    ] {
+        let input = document(body);
+        let error = musicxml::parse(&input).unwrap_err();
+        let position = error.position().expect("source position");
+        assert!(position > 0 && position <= input.len(), "{error:?}");
+        assert!(position >= input.find(body).unwrap(), "{error:?}");
+    }
+}

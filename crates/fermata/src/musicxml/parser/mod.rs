@@ -741,8 +741,7 @@ fn parse_part_group(
                         reader.skip_element("group-time")?;
                     }
                     "footnote" | "level" => {
-                        // Skip editorial elements for now
-                        reader.skip_element(&name)?;
+                        read_editorial(reader, &e, &name, false, &mut part_group.editorial)?
                     }
                     _ => {
                         reader.skip_element(&name)?;
@@ -1627,8 +1626,12 @@ fn parse_time_modification(reader: &mut XmlReader<'_>) -> Result<TimeModificatio
     }
 
     Ok(TimeModification {
-        actual_notes: actual_notes.unwrap_or(3),
-        normal_notes: normal_notes.unwrap_or(2),
+        actual_notes: actual_notes.filter(|n| *n > 0).ok_or_else(|| {
+            ParseError::invalid_value("actual-notes", "missing or zero", reader.position())
+        })?,
+        normal_notes: normal_notes.filter(|n| *n > 0).ok_or_else(|| {
+            ParseError::invalid_value("normal-notes", "missing or zero", reader.position())
+        })?,
         normal_type,
         normal_dots,
     })
@@ -1719,7 +1722,15 @@ fn parse_attributes(reader: &mut XmlReader<'_>) -> Result<Attributes, ParseError
                 let name = element_name(&e);
                 match name.as_str() {
                     "divisions" => {
-                        attrs.divisions = Some(reader.read_text_as("divisions")?);
+                        let divisions = reader.read_text_as("divisions")?;
+                        if divisions == 0 {
+                            return Err(ParseError::invalid_value(
+                                "divisions",
+                                "must be positive",
+                                reader.position(),
+                            ));
+                        }
+                        attrs.divisions = Some(divisions);
                     }
                     "key" => {
                         let key = parse_key(reader, &e)?;
@@ -1776,8 +1787,7 @@ fn parse_attributes(reader: &mut XmlReader<'_>) -> Result<Attributes, ParseError
                         attrs.measure_styles.push(parse_measure_style(reader, &e)?);
                     }
                     "footnote" | "level" => {
-                        // Skip editorial elements for now
-                        reader.skip_element(&name)?;
+                        read_editorial(reader, &e, &name, false, &mut attrs.editorial)?
                     }
                     _ => {
                         reader.skip_element(&name)?;
@@ -1787,6 +1797,9 @@ fn parse_attributes(reader: &mut XmlReader<'_>) -> Result<Attributes, ParseError
             Event::Empty(e) => {
                 let name = element_name(&e);
                 match name.as_str() {
+                    "footnote" | "level" => {
+                        read_editorial(reader, &e, &name, true, &mut attrs.editorial)?
+                    }
                     "staff-details" => {
                         attrs
                             .staff_details
@@ -2965,6 +2978,7 @@ fn parse_notations(
         .map(|s| values::parse_yes_no(&s, reader.position()))
         .transpose()?;
 
+    let mut editorial = Editorial::default();
     let mut content: Vec<NotationContent> = Vec::new();
 
     loop {
@@ -3032,10 +3046,7 @@ fn parse_notations(
                         content.push(NotationContent::OtherNotation(other));
                     }
                     "footnote" | "level" => {
-                        return Err(ParseError::other(
-                            format!("unsupported notations/{name}"),
-                            Some(reader.position()),
-                        ));
+                        read_editorial(reader, &e, &name, false, &mut editorial)?
                     }
                     _ => {
                         reader.skip_element(&name)?;
@@ -3045,6 +3056,9 @@ fn parse_notations(
             Event::Empty(e) => {
                 let name = element_name(&e);
                 match name.as_str() {
+                    "footnote" | "level" => {
+                        read_editorial(reader, &e, &name, true, &mut editorial)?
+                    }
                     "tied" => {
                         content.push(NotationContent::Tied(parse_tied_from_empty(&e, reader)?));
                     }
@@ -3127,7 +3141,7 @@ fn parse_notations(
     Ok(Notations {
         print_object,
         content,
-        editorial: crate::ir::common::Editorial::default(),
+        editorial,
     })
 }
 
@@ -5641,30 +5655,62 @@ fn parse_position_attrs(
     })
 }
 
+fn read_editorial(
+    reader: &mut XmlReader<'_>,
+    start: &quick_xml::events::BytesStart<'_>,
+    name: &str,
+    empty: bool,
+    editorial: &mut Editorial,
+) -> Result<(), ParseError> {
+    match name {
+        "footnote" => {
+            let mut print_style = parse_print_style_attrs(start, reader)?;
+            print_style.font = parse_font_attrs(start, reader)?;
+            let lang = reader.get_optional_attr(start.attributes(), "xml:lang")?;
+            let value = if empty {
+                String::new()
+            } else {
+                reader.read_text(name)?
+            };
+            editorial.footnote = Some(crate::ir::common::FormattedText {
+                value,
+                print_style,
+                lang,
+            });
+        }
+        "level" => {
+            let reference = reader
+                .get_optional_attr(start.attributes(), "reference")?
+                .map(|s| values::parse_yes_no(&s, reader.position()))
+                .transpose()?;
+            let value = if empty {
+                String::new()
+            } else {
+                reader.read_text(name)?
+            };
+            editorial.level = Some(crate::ir::common::Level { value, reference });
+        }
+        _ => unreachable!("editorial element name"),
+    }
+    Ok(())
+}
+
 fn parse_staff_details_from_empty(
     reader: &XmlReader<'_>,
     start: &quick_xml::events::BytesStart<'_>,
 ) -> Result<crate::ir::attributes::StaffDetails, ParseError> {
-    use crate::ir::attributes::{StaffDetails, StaffType};
-    let staff_type = reader
+    if reader
         .get_optional_attr(start.attributes(), "staff-type")?
-        .map(|s| match s.as_str() {
-            "ossia" => Ok(StaffType::Ossia),
-            "editorial" => Ok(StaffType::Editorial),
-            "cue" => Ok(StaffType::Cue),
-            "regular" => Ok(StaffType::Regular),
-            "alternate" => Ok(StaffType::Alternate),
-            _ => Err(ParseError::invalid_value(
-                "staff-type",
-                s,
-                reader.position(),
-            )),
-        })
-        .transpose()?;
-    Ok(StaffDetails {
+        .is_some()
+    {
+        return Err(ParseError::other(
+            "staff-type must be a child of staff-details",
+            Some(reader.position()),
+        ));
+    }
+    Ok(crate::ir::attributes::StaffDetails {
         number: reader.get_optional_attr_as(start.attributes(), "number")?,
-        staff_type,
-        ..StaffDetails::default()
+        ..Default::default()
     })
 }
 
@@ -5804,14 +5850,14 @@ fn parse_measure_style(
                             &reader.get_attr(e.attributes(), "type", &name)?,
                             reader.position(),
                         )?;
+                        let slashes = reader.get_optional_attr_as(e.attributes(), "slashes")?;
                         let text = reader.read_text(&name)?;
-                        let slashes = if text.trim().is_empty() {
-                            None
-                        } else {
-                            Some(text.trim().parse().map_err(|_| {
-                                ParseError::invalid_value(&name, text, reader.position())
-                            })?)
-                        };
+                        if !text.trim().is_empty() {
+                            return Err(ParseError::other(
+                                format!("unsupported {name} count or text: {}", text.trim()),
+                                Some(reader.position()),
+                            ));
+                        }
                         if name == "measure-repeat" {
                             MeasureStyleContent::MeasureRepeat {
                                 r#type: kind,
@@ -5861,14 +5907,15 @@ fn parse_measure_style(
                     )?,
                     _ => continue,
                 };
+                let slashes = reader.get_optional_attr_as(e.attributes(), "slashes")?;
                 let value = match name.as_str() {
                     "measure-repeat" => MeasureStyleContent::MeasureRepeat {
                         r#type: kind,
-                        slashes: None,
+                        slashes,
                     },
                     "beat-repeat" => MeasureStyleContent::BeatRepeat {
                         r#type: kind,
-                        slashes: None,
+                        slashes,
                     },
                     _ => MeasureStyleContent::Slash {
                         r#type: kind,

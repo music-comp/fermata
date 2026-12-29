@@ -33,6 +33,8 @@ pub(crate) fn emit_attributes(w: &mut XmlWriter, attrs: &Attributes) -> Result<(
 
     // Editorial elements (footnote, level) - skipped for now
 
+    emit_editorial(w, &attrs.editorial)?;
+
     // divisions
     if let Some(div) = attrs.divisions {
         w.text_element("divisions", &div.to_string())
@@ -170,14 +172,9 @@ pub(crate) fn emit_attributes(w: &mut XmlWriter, attrs: &Attributes) -> Result<(
                     "beat-repeat"
                 };
                 let elem = ElementBuilder::new(name)
-                    .attr("type", super::helpers::start_stop_to_string(r#type));
-                w.write_start(elem)
-                    .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
-                if let Some(value) = slashes {
-                    w.write_text(&value.to_string())
-                        .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
-                }
-                w.end_element(name)
+                    .attr("type", super::helpers::start_stop_to_string(r#type))
+                    .optional_attr("slashes", slashes);
+                w.empty_element_with_attrs(elem)
                     .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
             }
             MeasureStyleContent::Slash { r#type, use_stems } => {
@@ -196,6 +193,38 @@ pub(crate) fn emit_attributes(w: &mut XmlWriter, attrs: &Attributes) -> Result<(
 
     w.end_element("attributes")
         .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+    Ok(())
+}
+
+pub(super) fn emit_editorial(
+    w: &mut XmlWriter,
+    editorial: &crate::ir::common::Editorial,
+) -> Result<(), EmitError> {
+    if let Some(ref footnote) = editorial.footnote {
+        let mut elem =
+            super::score::style_attrs(ElementBuilder::new("footnote"), &footnote.print_style);
+        if let Some(ref lang) = footnote.lang {
+            elem = elem.attr("xml:lang", lang);
+        }
+        w.write_start(elem)
+            .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+        w.write_text(&footnote.value)
+            .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+        w.end_element("footnote")
+            .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+    }
+    if let Some(ref level) = editorial.level {
+        let mut elem = ElementBuilder::new("level");
+        if let Some(ref reference) = level.reference {
+            elem = elem.attr("reference", yes_no_to_string(reference));
+        }
+        w.write_start(elem)
+            .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+        w.write_text(&level.value)
+            .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+        w.end_element("level")
+            .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
+    }
     Ok(())
 }
 

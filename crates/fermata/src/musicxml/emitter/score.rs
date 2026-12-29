@@ -1012,11 +1012,7 @@ pub(crate) fn emit_part_group(w: &mut XmlWriter, pg: &PartGroup) -> Result<(), E
         w.empty_element("group-time")
             .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
     }
-    if pg.editorial != crate::ir::common::Editorial::default() {
-        return Err(EmitError::InvalidData(
-            "unsupported part-group editorial".into(),
-        ));
-    }
+    super::attributes::emit_editorial(w, &pg.editorial)?;
     w.end_element("part-group")
         .map_err(|e| EmitError::XmlWrite(e.to_string()))
 }

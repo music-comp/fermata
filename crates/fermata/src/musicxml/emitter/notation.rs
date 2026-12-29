@@ -42,6 +42,8 @@ pub(crate) fn emit_notations(w: &mut XmlWriter, notations: &Notations) -> Result
     w.write_start(elem)
         .map_err(|e| EmitError::XmlWrite(e.to_string()))?;
 
+    super::attributes::emit_editorial(w, &notations.editorial)?;
+
     // Emit each notation content element
     for content in &notations.content {
         match content {
