@@ -8,8 +8,9 @@ Read [planning instructions](.worktrees/planning/AGENTS.md) and the relevant pla
 
 - project01-fermata-language · [project plan](.worktrees/planning/project01-fermata-language/project-plan.md) · [ledger](.worktrees/planning/project01-fermata-language/ledger.md)
 - project02-interactive-framework · [project plan](.worktrees/planning/project02-interactive-framework/project-plan.md) · [ledger](.worktrees/planning/project02-interactive-framework/ledger.md)
+- project03-library-hardening · [project plan](.worktrees/planning/project03-library-hardening/project-plan.md) · [ledger](.worktrees/planning/project03-library-hardening/ledger.md)
 
-The historical baseline ends at Phase 6a M3. Imported evidence leaves independent acceptance open. The REPL is in `crates/fermata/src/repl/` with reedline. Earlier multi-crate proposals describe design history. The optional render feature requires sibling `../verovioxide/crates/verovioxide` from this checkout. Check that path before Cargo resolution.
+The historical baseline ends at Phase 6a M3. Imported evidence leaves independent acceptance open. The REPL is in `crates/fermata/src/repl/` with reedline. Earlier multi-crate proposals describe design history. The optional render feature uses registry verovioxide 0.3. The locked default build requires Rust 1.85 or newer and rendering requires Rust 1.87 or newer.
 
 ## Working practice
 

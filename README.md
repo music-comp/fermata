@@ -47,21 +47,25 @@ Fermata is a Lisp-like domain-specific language for describing musical notation.
 | **Import** | MusicXML → Fermata source |
 | **Check** | Validate Fermata source files |
 | **Show** | Built-in reference for durations, pitches, clefs, dynamics, etc. |
-| **MusicXML Parser** | Full MusicXML 4.0 parsing |
-| **MusicXML Emitter** | Full MusicXML 4.0 generation |
+| **MusicXML Parser** | MusicXML 4.0 partwise import for supported notation |
+| **MusicXML Emitter** | MusicXML 4.0 partwise export for supported notation |
+| **REPL** | Interactive notation, sessions, and searchable history |
 
 ### Planned
 
 | Feature | Description |
 |---------|-------------|
 | **LilyPond** | Compile to LilyPond for publication-quality PDF engraving |
-| **REPL** | Interactive prompt for experimentation |
 | **Macros** | Define reusable patterns like `(cadence :authentic :key c-major)` |
 | **Transformations** | `(transpose +2 ...)`, `(invert ...)`, `(retrograde ...)` |
 | **Theory-aware** | Built-in knowledge of scales, chords, intervals, voice leading |
 | **SVG** | Direct rendering via [verovioxide](https://github.com/music-comp/verovioxide) |
 
 ## Installation
+
+The locked build requires Rust 1.85 or later. Enable the optional `render`
+feature with Rust 1.87 or later for MEI, MIDI and terminal PNG output via
+the published Verovioxide crate. The default build runs without Verovioxide.
 
 ```bash
 cargo install fermata
@@ -227,8 +231,8 @@ fermata show keys          # Key signatures and modes
 
 Licensed under either of:
 
-- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE) or <http://www.apache.org/licenses/LICENSE-2.0>)
-- MIT license ([LICENSE-MIT](LICENSE-MIT) or <http://opensource.org/licenses/MIT>)
+- Apache License, Version 2.0 ([LICENSE-APACHE](https://github.com/music-comp/fermata/blob/main/crates/fermata/LICENSE-APACHE) or <http://www.apache.org/licenses/LICENSE-2.0>)
+- MIT license ([LICENSE-MIT](https://github.com/music-comp/fermata/blob/main/crates/fermata/LICENSE-MIT) or <http://opensource.org/licenses/MIT>)
 
 at your option.
 

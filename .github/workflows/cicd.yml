@@ -68,7 +68,8 @@ jobs:
     # Check for outdated dependencies - FAILS build if updates are available
     # (Makefile handles cargo-binstall and cargo-outdated installation)
     # Only run dependency check once (in debug mode)
-    - name: Check dependencies (${{ matrix.mode }})
+    - name: Check dependencies
+      if: matrix.mode == 'debug'
       run: make check-deps MODE=${{ matrix.mode }}
 
     - name: Lint (${{ matrix.mode }})
@@ -81,4 +82,32 @@ jobs:
       run: cargo test --all-features ${{ matrix.mode == 'release' && '--release' || '' }}
 
     - name: Build docs
+      env:
+        RUSTDOCFLAGS: -D warnings
       run: make docs
+
+  compatibility:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - rust: "1.85.0"
+            features: --no-default-features
+          - rust: "1.87.0"
+            features: --all-features
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ matrix.rust }}
+      - run: cargo check --locked --workspace ${{ matrix.features }}
+
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+      - uses: taiki-e/install-action@cargo-llvm-cov
+      - run: make coverage

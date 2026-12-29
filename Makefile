@@ -23,7 +23,7 @@ RUST_VERSION := $(shell rustc --version 2>/dev/null || echo "unknown")
 BINARIES := fermata
 
 # Git remotes to push to
-GIT_REMOTES := macpro github codeberg
+GIT_REMOTES ?= origin
 
 # Default target
 .DEFAULT_GOAL := help
@@ -54,8 +54,8 @@ help:
 	@echo "  $(YELLOW)make clean-all$(RESET)        - Full clean (cargo clean)"
 	@echo ""
 	@echo "$(GREEN)Utilities:$(RESET)"
-	@echo "  $(YELLOW)make push$(RESET)             - Pushes to Codeberg and Github"
-	@echo "  $(YELLOW)make publish$(RESET)          - WIP: Publishes all crates to crates.io"
+	@echo "  $(YELLOW)make push$(RESET)             - Push main to GIT_REMOTES (default origin)"
+	@echo "  $(YELLOW)make publish$(RESET)          - Confirm and publish fermata to crates.io"
 	@echo "  $(YELLOW)make tracked-files$(RESET)    - Save list of tracked files"
 	@echo ""
 	@echo "$(GREEN)Information:$(RESET)"
@@ -187,7 +187,7 @@ test:
 lint:
 	@echo "$(BLUE)Running linter checks...$(RESET)"
 	@echo "$(CYAN)• Running clippy...$(RESET)"
-	@cargo clippy --all-features --workspace -- -D warnings
+	@cargo clippy --all-features --workspace --all-targets -- -D warnings
 	@echo "$(GREEN)✓ Clippy passed$(RESET)"
 	@echo "$(CYAN)• Checking code formatting...$(RESET)"
 	@cargo fmt --all -- --check
@@ -204,7 +204,7 @@ format:
 coverage:
 	@echo "$(BLUE)Generating test coverage report...$(RESET)"
 	@echo "$(CYAN)• Running tests with coverage ($(CODE_NAME) crate only)...$(RESET)"
-	@cd crates/$(CODE_NAME) && cargo llvm-cov --lib --no-default-features
+	@cd crates/$(CODE_NAME) && cargo llvm-cov --lib --no-default-features --fail-under-lines 95
 	@echo "$(GREEN)✓ Coverage report generated$(RESET)"
 	@echo "$(YELLOW)→ For detailed HTML report, run: cd crates/$(CODE_NAME) && cargo llvm-cov --html --lib --no-default-features$(RESET)"
 
@@ -248,10 +248,10 @@ check-deps: ensure-binstall
 		echo "$(YELLOW)→ Installing cargo-outdated...$(RESET)"; \
 		cargo binstall -y cargo-outdated; \
 	}
-	@OUTPUT=$$(cargo outdated --root-deps-only --ignore-external-rel 2>/dev/null); \
+	@OUTPUT=$$(cargo outdated --root-deps-only --ignore-external-rel) || exit $$?; \
 	echo "$$OUTPUT"; \
 	echo ""; \
-	if echo "$$OUTPUT" | grep -E "^[a-z0-9_-]+\s+" | grep -v "^----" | awk '{print $$3}' | grep -v "^---$$" | grep -v "^Compat$$" | grep -E "^[0-9]" | grep -q .; then \
+	if printf '%s\n' "$$OUTPUT" | awk '$$3 ~ /^[0-9]/ { found=1 } END { exit !found }'; then \
 		echo "$(RED)✗ Compatible dependency updates available$(RESET)"; \
 		echo "$(YELLOW)→ Run 'make deps' to update and commit the updated Cargo.lock$(RESET)"; \
 		exit 1; \
@@ -286,115 +286,27 @@ tracked-files:
 	@echo "$(GREEN)✓ Tracked files saved to $(TARGET)/git-tracked-files.txt$(RESET)"
 	@echo "$(CYAN)• Total files: $$(wc -l < $(TARGET)/git-tracked-files.txt)$(RESET)"
 
+.PHONY: push
 push:
-	@echo "$(BLUE)Pushing changes ...$(RESET)"
+	@test -n "$(strip $(GIT_REMOTES))" || { echo "Select a remote with GIT_REMOTES" >&2; exit 1; }
 	@for remote in $(GIT_REMOTES); do \
-		echo "$(CYAN)• $$remote:$(RESET)"; \
-		git push $$remote main && git push $$remote --tags; \
-		echo "$(GREEN)✓ Pushed$(RESET)"; \
+		git push "$$remote" refs/heads/main:refs/heads/main || exit $$?; \
+		echo "Pushed main to $$remote"; \
 	done
 
-# Crates in dependency order (leaf crates first, dependent crates later)
-PUBLISH_ORDER := fermata
-# crates.io rate limit delay (seconds)
-PUBLISH_DELAY := 372
-.PHONY: publish
-publish:
-	@echo ""
-	@echo "$(CYAN)╔══════════════════════════════════════════════════════════╗$(RESET)"
-	@echo "$(CYAN)║$(RESET) $(BLUE)Publishing $(PROJECT_NAME) Crates to crates.io$(RESET)                   $(CYAN)║$(RESET)"
-	@echo "$(CYAN)╚══════════════════════════════════════════════════════════╝$(RESET)"
-	@echo ""
-	@echo "$(YELLOW)⚠ This will publish all crates in dependency order$(RESET)"
-	@echo "$(YELLOW)⚠ Ensure all tests pass and versions are updated$(RESET)"
-	@echo ""
-	@read -p "Continue? [y/N] " -n 1 -r; \
-	echo; \
-	if [[ ! $$REPLY =~ ^[Yy]$$ ]]; then \
-		echo "$(RED)✗ Aborted$(RESET)"; \
-		exit 1; \
-	fi
-	@echo ""
-	@echo "$(BLUE)Publishing crates in dependency order...$(RESET)"
-	@echo "$(YELLOW)Note: Publishing ~10 new crates/hour to avoid rate limits$(RESET)"
-	@echo ""
-	@for crate in $(PUBLISH_ORDER); do \
-		echo ""; \
-		echo "$(CYAN)• Publishing $$crate...$(RESET)"; \
-		cd crates/$$crate && \
-		output=$$(cargo publish 2>&1); \
-		result=$$?; \
-		cd ../..; \
-		if [ $$result -eq 0 ]; then \
-			echo "  $(GREEN)✓$(RESET) $$crate published successfully"; \
-			echo "  $(YELLOW)→ Waiting 6 minutes for crates.io rate limit and index update...$(RESET)"; \
-			sleep $(PUBLISH_DELAY); \
-		elif echo "$$output" | grep -q "already exists"; then \
-			echo "  $(YELLOW)⊙$(RESET) $$crate already published, skipping"; \
-		elif echo "$$output" | grep -q "429 Too Many Requests"; then \
-			echo "  $(YELLOW)⚠$(RESET) Rate limit hit for $$crate"; \
-			retry_after=$$(echo "$$output" | sed -n 's/.*after \([^.]*\).*/\1/p' | head -1); \
-			if [ -n "$$retry_after" ]; then \
-				echo "  $(YELLOW)→$(RESET) Server says: retry after $$retry_after"; \
-			fi; \
-			echo "  $(YELLOW)→$(RESET) Tip: Email help@crates.io to request a limit increase"; \
-			echo "  $(YELLOW)→$(RESET) Or wait and run: cd crates/$$crate && cargo publish"; \
-			exit 1; \
-		else \
-			echo "  $(RED)✗$(RESET) Failed to publish $$crate"; \
-			echo "$$output"; \
-			exit 1; \
-		fi; \
-	done
-	@echo ""
-	@echo "$(GREEN)✓ All crates published successfully!$(RESET)"
-	@echo ""
-
-.PHONY: publish-dry-run
+# Fermata is the workspace's sole publishable package.
+.PHONY: publish publish-dry-run publish-one
 publish-dry-run:
-	@echo ""
-	@echo "$(CYAN)╔══════════════════════════════════════════════════════════╗$(RESET)"
-	@echo "$(CYAN)║$(RESET) $(BLUE)Dry Run: Publishing $(PROJECT_NAME) Crates$(RESET)                       $(CYAN)║$(RESET)"
-	@echo "$(CYAN)╚══════════════════════════════════════════════════════════╝$(RESET)"
-	@echo ""
-	@echo "$(BLUE)Publishing order (in dependency order):$(RESET)"
-	@i=1; \
-	for crate in $(PUBLISH_ORDER); do \
-		echo "  $(YELLOW)$$i.$(RESET) $$crate"; \
-		i=$$((i+1)); \
-	done
-	@echo ""
-	@echo "$(BLUE)Verifying each crate can be packaged...$(RESET)"
-	@for crate in $(PUBLISH_ORDER); do \
-		echo ""; \
-		echo "$(CYAN)• Packaging $$crate...$(RESET)"; \
-		cd crates/$$crate && \
-		cargo package --list > /dev/null 2>&1 && \
-		cd ../..; \
-		if [ $$? -eq 0 ]; then \
-			echo "  $(GREEN)✓$(RESET) $$crate is ready for publishing"; \
-		else \
-			echo "  $(RED)✗$(RESET) $$crate failed validation"; \
-			cd crates/$$crate && cargo package --list && cd ../..; \
-			exit 1; \
-		fi; \
-	done
-	@echo ""
-	@echo "$(GREEN)✓ All crates ready for publishing!$(RESET)"
-	@echo "$(CYAN)→ Run 'make publish' to publish to crates.io$(RESET)"
-	@echo "$(CYAN)→ Or 'make publish-one CRATE=crate-name' to publish a single crate$(RESET)"
-	@echo ""
+	@cargo publish --dry-run --locked -p fermata
 
-.PHONY: publish-one
 publish-one:
-	@if [ -z "$(CRATE)" ]; then \
-		echo "$(RED)Error: CRATE variable not set$(RESET)"; \
-		echo "Usage: make publish-one CRATE=$(CODE_NAME)"; \
-		exit 1; \
-	fi
-	@echo ""
-	@echo "$(CYAN)Publishing $(CRATE)...$(RESET)"
-	@cd crates/$(CRATE) && cargo publish
-	@echo ""
-	@echo "$(GREEN)✓ Published $(CRATE)$(RESET)"
-	@echo ""
+	@test "$(CRATE)" = fermata || { echo "Usage: make publish-one CRATE=fermata" >&2; exit 1; }
+	@$(MAKE) publish
+
+publish:
+	@printf 'Publish fermata to crates.io? [y/N] '; \
+	IFS= read -r reply || { echo "Aborted" >&2; exit 1; }; \
+	case "$$reply" in \
+		y|Y|yes|YES) cargo publish --locked -p fermata ;; \
+		*) echo "Aborted" >&2; exit 1 ;; \
+	esac
