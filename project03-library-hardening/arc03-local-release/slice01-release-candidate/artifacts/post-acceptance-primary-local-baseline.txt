@@ -1,0 +1,4 @@
+Primary-provided newer-meter baseline94 output; independent CDC baseline remains separate.
+
+test result: ok. 4079 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+TOTAL                                68719              5724    91.67%        6140               650    89.41%       60904              3409    94.40%           0                 0         -

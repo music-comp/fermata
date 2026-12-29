@@ -1,0 +1,9 @@
+CDC independent exact-source comparison, 2026.12.28
+Source e1afc622272288bf680aae7fc568aa8f6c9caa5c
+Immutable git archive /private/tmp/fermata-cdc-ci-baseline.zgddlm4x
+RUSTUP_TOOLCHAIN=1.100.1; PATH custom llvm-cov 0.9.4 first; CARGO_NET_OFFLINE=true; CARGO_BUILD_JOBS=2; CARGO_TARGET_DIR=/private/tmp/fermata-cdc-ci-baseline.zgddlm4x/target
+Command make coverage; actual exit 2 (inner coverage exit 1); gate intentionally remains 95.
+
+test result: ok. 4079 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+TOTAL                                68719              5724    91.67%        6140               650    89.41%       60904              3409    94.40%           0                 0         -
+make: *** [coverage] Error 1
