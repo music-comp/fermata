@@ -47,6 +47,14 @@ pub fn compile_measure(sexpr: &Sexpr, number: u32) -> CompileResult<Measure> {
 /// Expected format: `(measure [content...])`
 /// where content can be notes, rests, chords, tuplets, attributes, directions, etc.
 pub fn parse_measure_from_sexpr(sexpr: &Sexpr, number: u32) -> CompileResult<FermataMeasure> {
+    parse_measure_with_context(sexpr, number, None)
+}
+
+pub(super) fn parse_measure_with_context(
+    sexpr: &Sexpr,
+    number: u32,
+    context: Option<super::compiler::SourceContext<'_>>,
+) -> CompileResult<FermataMeasure> {
     let items = sexpr.as_list().ok_or_else(|| {
         CompileError::UnknownForm(format!("expected measure list, got {:?}", sexpr))
     })?;
@@ -73,8 +81,24 @@ pub fn parse_measure_from_sexpr(sexpr: &Sexpr, number: u32) -> CompileResult<Fer
     // Parse measure content
     let mut content = Vec::new();
 
-    for item in &items[1..] {
-        if let Some(element) = parse_measure_element(item)? {
+    for (index, item) in items.iter().enumerate().skip(1) {
+        let child = context.and_then(|ctx| ctx.child(index));
+        let result = parse_measure_element(item).and_then(|element| {
+            if child.is_some_and(|ctx| ctx.validate) {
+                if let Some(value) = &element {
+                    // Validate the same event that the interpreter consumed.
+                    compile_fermata_measure(&FermataMeasure {
+                        number: Some(number),
+                        content: vec![value.clone()],
+                    })?;
+                }
+            }
+            Ok(element)
+        });
+        if let Some(element) = result.map_err(|error| match child {
+            Some(ctx) => ctx.wrap(error),
+            None => error,
+        })? {
             content.push(element);
         }
     }

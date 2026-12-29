@@ -127,8 +127,11 @@ pub fn compile_dots(count: u8) -> Vec<Dot> {
 
 /// Compile a FermataDuration to a divisions value.
 ///
-/// Uses the default divisions per quarter note (typically 1) to calculate
-/// the absolute duration in divisions.
+/// Uses the default divisions per quarter note to calculate the absolute duration.
+///
+/// # Panics
+/// Panics when the duration exceeds the supported arithmetic capacity.
+/// Use [`try_compile_duration_divisions_with`] for a fallible calculation.
 ///
 /// # Duration calculation with dots
 ///
@@ -141,6 +144,10 @@ pub fn compile_duration_divisions(duration: &FermataDuration) -> PositiveDivisio
 }
 
 /// Compile a FermataDuration to a divisions value with explicit divisions per quarter.
+///
+/// # Panics
+/// Panics for zero divisions or when the duration exceeds the supported arithmetic capacity.
+/// Use [`try_compile_duration_divisions_with`] for a fallible calculation.
 pub fn compile_duration_divisions_with(
     duration: &FermataDuration,
     divisions_per_quarter: PositiveDivisions,

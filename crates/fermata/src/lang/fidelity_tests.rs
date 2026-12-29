@@ -753,3 +753,50 @@ fn test_error_spans_select_offending_values_after_unicode() {
         }
     }
 }
+
+#[test]
+fn test_error_spans_follow_only_interpreted_forms() {
+    let source = "(score (ignored (note z4 :q)) (part :piano (measure (note z4 :q))))";
+    let assert_location = |error: CompileError,
+                           source: &str,
+                           range: std::ops::Range<usize>,
+                           line,
+                           column| {
+        match error {
+            CompileError::WithSpan {
+                span,
+                source: inner,
+                ..
+            } => {
+                assert_eq!(span.start..span.end, range);
+                assert_eq!((span.line, span.column), (line, column));
+                assert_eq!(&source[span.start..span.end], "z4");
+                assert!(matches!(*inner, CompileError::InvalidPitch(_)));
+            }
+            other => panic!("expected source span, got {other}"),
+        }
+    };
+    assert_location(
+        lang::compile_str(source).unwrap_err(),
+        source,
+        58..60,
+        1,
+        59,
+    );
+    assert_location(lang::check(source).unwrap_err(), source, 58..60, 1, 59);
+    assert_location(crate::parse(source).unwrap_err(), source, 58..60, 1, 59);
+
+    let source = "(score :title \"é🎵\"\n (ignored (note z4 :q))\n (part :piano (ignored (note z4 :q)) (measure (ignored (note z4 :q)) (note z4 :q))))";
+    let start = source.rfind("z4").unwrap();
+    let line_start = source[..start].rfind('\n').unwrap() + 1;
+    let column = source[line_start..start].chars().count() + 1;
+    assert_location(
+        lang::compile_str(source).unwrap_err(),
+        source,
+        start..start + 2,
+        3,
+        column,
+    );
+    assert!(lang::check("(score (ignored (note z4 :q)) (part :piano (measure (ignored (note z4 :q)) (note c4 :q))))").is_ok());
+    assert!(lang::compile_str("(score (part :piano (measure (note").is_err());
+}

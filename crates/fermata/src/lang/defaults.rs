@@ -17,11 +17,11 @@ pub const DEFAULT_STAFF: u32 = 1;
 /// Default MusicXML version
 pub const DEFAULT_MUSICXML_VERSION: &str = "4.0";
 
-/// Calculate divisions value for a duration
 /// Calculate divisions using the shared checked duration policy.
 ///
 /// # Panics
 /// Panics if the result exceeds the supported arithmetic capacity.
+/// Use [`try_duration_to_divisions`] for a fallible calculation.
 pub fn duration_to_divisions(note_type: NoteTypeValue, dots: u8) -> u32 {
     try_duration_to_divisions(note_type, dots).expect("duration must be representable")
 }

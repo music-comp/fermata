@@ -8,7 +8,7 @@ use crate::ir::part::PartList;
 use crate::ir::score::{Credit, CreditContent, CreditWords, ScorePartwise, Work};
 use crate::lang::ast::FermataScore;
 use crate::lang::error::{CompileError, CompileResult};
-use crate::lang::part::{compile_fermata_part, parse_part_from_sexpr, score_part_to_list_element};
+use crate::lang::part::{compile_fermata_part, score_part_to_list_element};
 use crate::sexpr::Sexpr;
 
 /// Compile a score S-expression into an IR ScorePartwise.
@@ -31,6 +31,13 @@ pub fn compile_score(sexpr: &Sexpr) -> CompileResult<ScorePartwise> {
 ///
 /// Expected format: `(score [:title "Title"] [:composer "Composer"] parts...)`
 pub fn parse_score_from_sexpr(sexpr: &Sexpr) -> CompileResult<FermataScore> {
+    parse_score_with_context(sexpr, None)
+}
+
+pub(super) fn parse_score_with_context(
+    sexpr: &Sexpr,
+    context: Option<super::compiler::SourceContext<'_>>,
+) -> CompileResult<FermataScore> {
     let items = sexpr.as_list().ok_or_else(|| {
         CompileError::UnknownForm(format!("expected score list, got {:?}", sexpr))
     })?;
@@ -103,7 +110,13 @@ pub fn parse_score_from_sexpr(sexpr: &Sexpr) -> CompileResult<FermataScore> {
             if !list.is_empty() {
                 if let Some(head) = list[0].as_symbol() {
                     if head == "part" {
-                        let fermata_part = parse_part_from_sexpr(&items[i], part_index)?;
+                        let child = context.and_then(|ctx| ctx.child(i));
+                        let fermata_part =
+                            super::part::parse_part_with_context(&items[i], part_index, child)
+                                .map_err(|error| match child {
+                                    Some(ctx) => ctx.wrap(error),
+                                    None => error,
+                                })?;
                         parts.push(fermata_part);
                         part_index += 1;
                         i += 1;

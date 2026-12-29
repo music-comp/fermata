@@ -14,7 +14,7 @@ use crate::ir::part::{Part, PartListElement, PartName, ScorePart};
 use crate::lang::ast::{FermataMeasure, FermataPart};
 use crate::lang::defaults::{DEFAULT_DIVISIONS, generate_part_id};
 use crate::lang::error::{CompileError, CompileResult};
-use crate::lang::measure::{compile_fermata_measure, parse_measure_from_sexpr};
+use crate::lang::measure::compile_fermata_measure;
 use crate::sexpr::Sexpr;
 
 /// Result of compiling a part, containing both the Part and its ScorePart metadata.
@@ -51,6 +51,14 @@ pub fn compile_part(sexpr: &Sexpr, index: usize) -> CompileResult<CompiledPart> 
 ///
 /// Expected format: `(part :name "Name" [:id "P1"] [:abbreviation "Abbr."] content...)`
 pub fn parse_part_from_sexpr(sexpr: &Sexpr, index: usize) -> CompileResult<FermataPart> {
+    parse_part_with_context(sexpr, index, None)
+}
+
+pub(super) fn parse_part_with_context(
+    sexpr: &Sexpr,
+    index: usize,
+    context: Option<super::compiler::SourceContext<'_>>,
+) -> CompileResult<FermataPart> {
     let items = sexpr
         .as_list()
         .ok_or_else(|| CompileError::UnknownForm(format!("expected part list, got {:?}", sexpr)))?;
@@ -143,7 +151,16 @@ pub fn parse_part_from_sexpr(sexpr: &Sexpr, index: usize) -> CompileResult<Ferma
             if !list.is_empty() {
                 if let Some(head) = list[0].as_symbol() {
                     if head == "measure" {
-                        let measure = parse_measure_from_sexpr(&items[i], measure_number)?;
+                        let child = context.and_then(|ctx| ctx.child(i));
+                        let measure = super::measure::parse_measure_with_context(
+                            &items[i],
+                            measure_number,
+                            child,
+                        )
+                        .map_err(|error| match child {
+                            Some(ctx) => ctx.wrap(error),
+                            None => error,
+                        })?;
                         measures.push(measure);
                         measure_number += 1;
                         i += 1;
