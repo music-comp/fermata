@@ -60,6 +60,13 @@ pub fn compile_tuplet(sexpr: &Sexpr) -> CompileResult<Vec<Note>> {
 /// - ratio: "3:2" or "3/2" or separate "3" "2" or just "3" (implies 3:2)
 /// - notes: sequence of note, rest, or chord forms
 pub fn parse_tuplet_form(items: &[Sexpr]) -> CompileResult<FermataTuplet> {
+    parse_tuplet_with_context(items, None)
+}
+
+pub(super) fn parse_tuplet_with_context(
+    items: &[Sexpr],
+    context: Option<super::compiler::SourceContext<'_>>,
+) -> CompileResult<FermataTuplet> {
     if items.is_empty() {
         return Err(CompileError::InvalidTuplet {
             reason: "tuplet requires ratio".to_string(),
@@ -72,47 +79,49 @@ pub fn parse_tuplet_form(items: &[Sexpr]) -> CompileResult<FermataTuplet> {
     // Parse the notes/rests/chords inside the tuplet
     let mut notes: Vec<MeasureElement> = Vec::new();
 
-    for item in &items[remaining_start..] {
-        // Each item should be a list representing a note, rest, or chord
-        match item {
-            Sexpr::List(sub_items) if !sub_items.is_empty() => {
-                if let Some(head) = sub_items[0].as_symbol() {
-                    let element = match head {
-                        "note" => {
-                            let fermata_note = crate::lang::note::parse_note_form(&sub_items[1..])?;
-                            MeasureElement::Note(fermata_note)
-                        }
-                        "rest" => {
-                            let fermata_rest = crate::lang::note::parse_rest_form(&sub_items[1..])?;
-                            MeasureElement::Rest(fermata_rest)
-                        }
-                        "chord" => {
-                            let fermata_chord =
-                                crate::lang::chord::parse_chord_form(&sub_items[1..])?;
-                            MeasureElement::Chord(fermata_chord)
-                        }
-                        _ => {
-                            return Err(CompileError::InvalidTuplet {
-                                reason: format!(
-                                    "unexpected element '{}' in tuplet, expected note, rest, or chord",
-                                    head
-                                ),
-                            });
-                        }
-                    };
-                    notes.push(element);
-                } else {
+    for (offset, item) in items[remaining_start..].iter().enumerate() {
+        // Context includes the tuplet head and all consumed ratio tokens.
+        let child = context.and_then(|ctx| ctx.child(1 + remaining_start + offset));
+        let result = (|| {
+            let sub_items = item
+                .as_list()
+                .filter(|items| !items.is_empty())
+                .ok_or_else(|| CompileError::InvalidTuplet {
+                    reason: format!("expected note/rest/chord list, got {:?}", item),
+                })?;
+            let head = sub_items[0]
+                .as_symbol()
+                .ok_or_else(|| CompileError::InvalidTuplet {
+                    reason: format!("expected note/rest/chord form, got {:?}", item),
+                })?;
+            let element = match head {
+                "note" => {
+                    MeasureElement::Note(crate::lang::note::parse_note_form(&sub_items[1..])?)
+                }
+                "rest" => {
+                    MeasureElement::Rest(crate::lang::note::parse_rest_form(&sub_items[1..])?)
+                }
+                "chord" => {
+                    MeasureElement::Chord(crate::lang::chord::parse_chord_form(&sub_items[1..])?)
+                }
+                _ => {
                     return Err(CompileError::InvalidTuplet {
-                        reason: format!("expected note/rest/chord form, got {:?}", item),
+                        reason: format!(
+                            "unexpected element '{}' in tuplet, expected note, rest, or chord",
+                            head
+                        ),
                     });
                 }
+            };
+            if child.is_some_and(|ctx| ctx.validate) {
+                compile_measure_element(&element)?;
             }
-            _ => {
-                return Err(CompileError::InvalidTuplet {
-                    reason: format!("expected note/rest/chord list, got {:?}", item),
-                });
-            }
-        }
+            Ok(element)
+        })();
+        notes.push(result.map_err(|error| match child {
+            Some(ctx) => ctx.wrap(error),
+            None => error,
+        })?);
     }
 
     if notes.is_empty() {

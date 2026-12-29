@@ -800,3 +800,58 @@ fn test_error_spans_follow_only_interpreted_forms() {
     assert!(lang::check("(score (ignored (note z4 :q)) (part :piano (measure (ignored (note z4 :q)) (note c4 :q))))").is_ok());
     assert!(lang::compile_str("(score (part :piano (measure (note").is_err());
 }
+
+#[test]
+fn test_tuplet_child_error_locations_follow_consumed_ratio() {
+    fn check_location(
+        error: CompileError,
+        source: &str,
+        expected: std::ops::Range<usize>,
+        line: usize,
+        column: usize,
+    ) {
+        match error {
+            CompileError::WithSpan {
+                span,
+                source: inner,
+                ..
+            } => {
+                assert_eq!(span.start..span.end, expected);
+                assert_eq!((span.line, span.column), (line, column));
+                assert_eq!(&source[span.start..span.end], "z4");
+                assert!(matches!(*inner, CompileError::InvalidPitch(_)));
+            }
+            other => panic!("expected source span, got {other}"),
+        }
+    }
+    let source = "(score (part :piano (measure (tuplet 3:2 (note c4 :8) (note z4 :8)))))";
+    check_location(
+        lang::compile_str(source).unwrap_err(),
+        source,
+        60..62,
+        1,
+        61,
+    );
+    check_location(lang::check(source).unwrap_err(), source, 60..62, 1, 61);
+    check_location(crate::parse(source).unwrap_err(), source, 60..62, 1, 61);
+
+    for ratio in ["3:2", "3/2", "3 2"] {
+        let source = format!(
+            "(score :title \"é🎵\"\n (ignored (note z4 :8))\n (part :piano (measure (tuplet {ratio} (rest :8) (chord (c4 e4) :8) (note z4 :8)))))"
+        );
+        let start = source.rfind("z4").unwrap();
+        let line_start = source[..start].rfind('\n').unwrap() + 1;
+        let column = source[line_start..start].chars().count() + 1;
+        check_location(
+            lang::compile_str(&source).unwrap_err(),
+            &source,
+            start..start + 2,
+            3,
+            column,
+        );
+        let valid = format!("(measure (tuplet {ratio} (rest :8) (chord (c4 e4) :8) (note g4 :8)))");
+        assert!(lang::compile_measure_str(&valid).is_ok(), "{ratio}");
+    }
+    assert!(lang::compile_measure_str("(measure (tuplet 3:0 (note c4 :8)))").is_err());
+    assert!(lang::compile_measure_str("(measure (tuplet 3:2 (rest :bad)))").is_err());
+}

@@ -83,7 +83,7 @@ pub(super) fn parse_measure_with_context(
 
     for (index, item) in items.iter().enumerate().skip(1) {
         let child = context.and_then(|ctx| ctx.child(index));
-        let result = parse_measure_element(item).and_then(|element| {
+        let result = parse_measure_element(item, child).and_then(|element| {
             if child.is_some_and(|ctx| ctx.validate) {
                 if let Some(value) = &element {
                     // Validate the same event that the interpreter consumed.
@@ -112,7 +112,10 @@ pub(super) fn parse_measure_with_context(
 /// Parse a single measure element from an S-expression.
 ///
 /// Returns `None` for elements that should be silently skipped.
-fn parse_measure_element(sexpr: &Sexpr) -> CompileResult<Option<MeasureElement>> {
+fn parse_measure_element(
+    sexpr: &Sexpr,
+    context: Option<super::compiler::SourceContext<'_>>,
+) -> CompileResult<Option<MeasureElement>> {
     let items = match sexpr.as_list() {
         Some(list) if !list.is_empty() => list,
         _ => return Ok(None), // Skip non-list or empty list items
@@ -137,7 +140,8 @@ fn parse_measure_element(sexpr: &Sexpr) -> CompileResult<Option<MeasureElement>>
             MeasureElement::Chord(fermata_chord)
         }
         "tuplet" => {
-            let fermata_tuplet = crate::lang::tuplet::parse_tuplet_form(&items[1..])?;
+            let fermata_tuplet =
+                crate::lang::tuplet::parse_tuplet_with_context(&items[1..], context)?;
             MeasureElement::Tuplet(fermata_tuplet)
         }
         "grace" => {
@@ -317,7 +321,7 @@ fn parse_direction_form(head: &str, args: &[Sexpr]) -> CompileResult<FermataDire
 /// This function is used to determine the type of a measure element
 /// from its S-expression representation.
 pub fn classify_measure_element_public(sexpr: &Sexpr) -> CompileResult<Option<MeasureElement>> {
-    parse_measure_element(sexpr)
+    parse_measure_element(sexpr, None)
 }
 
 /// Compile a FermataMeasure AST to an IR Measure.
