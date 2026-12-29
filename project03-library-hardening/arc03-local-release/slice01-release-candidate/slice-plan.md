@@ -1,6 +1,6 @@
 # Local 0.3.0 candidate — v1.0, 2026.12.28
 
-Status open; current assignment [cc-prompt-iteration01.md](cc-prompt-iteration01.md). Primary source owner in /Users/oubiwann/lab/music-comp/fermata on project03-hardening; CDC owns planning and independent review. Intake source 7a8097c. This packet is prospective: no version/tag/package success is claimed. Start source edits only after Arc02's independent composition acceptance; user already authorized local release preparation and a local annotated tag after all green.
+Status closed technically at e1afc62; final assignment [cc-prompt-iteration01.md](cc-prompt-iteration01.md). Primary source owner in /Users/oubiwann/lab/music-comp/fermata on project03-hardening; CDC owns planning and independent review. Intake source 7a8097c. This packet is prospective: no version/tag/package success is claimed. Start source edits only after Arc02's independent composition acceptance; user already authorized local release preparation and a local annotated tag after all green.
 
 Change the workspace version and corresponding lock metadata to 0.3.0, review actual README/API/feature/MSRV statements and preserve existing license notices. Keep edits scoped to release coherence; newly found behavioral defects reenter their owning remediation row and block final readiness. Test/build a real local crate artifact, inspect its contents and independently check the final exact source. No tool installation or remote action is required.
 
@@ -9,3 +9,5 @@ Canonical notes: artifacts/release-notes-draft.md, copied from the primary's act
 Required checks and release boundary are in the prompt/ledger. Native build targets may clean bin only in an owned isolated snapshot. Every assistant commit includes both required trailers. Final technical closure does not itself supply Operator project acceptance or publication authority.
 
 2026.12.28 · Scope clarification iteration01 preserves initial packet: local tag 0.3.0 follows existing convention; authorized publish --dry-run is a local validation only, never upload. Notes include primary verified published-history baseline. No source refinement spent.
+
+2026.12.28 · Closed technically at e1afc62 after independent artifact/source/gate review and local annotated 0.3.0 verification. All owning rows done; publication held and Operator project acceptance pending. Initial prospective intake and scope clarification preserved.

@@ -1,0 +1,7 @@
+# Project CDC retrospective — 2026.12.28
+
+One bounded full diagnosis anchored a stable 42-root repair set. Exact musical/source-position/metadata witnesses, shared checked arithmetic and separable worktree ownership made review concrete. Explicit printer reentry and a conservative editable import boundary prevented false completion. Independent current-source native gates reached the unwaived 95% floor and verified real packaged behavior.
+
+Improvements: use fresh per-snapshot targets at first review; distinguish cache hypotheses from demonstrated source defects, and keep unpacked consumers outside workspace ancestry. Prefer concise root/check receipts over mechanical inline inventories. Preserve original prompts and honest candidate-before-packet chronology; clarify local tag/dry-run scope with numbered siblings.
+
+Technical work is complete with evidence and limits. Operator acceptance is still the Operator's decision; a local tag and staged notes do not authorize publication. Next work, if requested, starts from the exact accepted candidate and explicit remote-action scope.

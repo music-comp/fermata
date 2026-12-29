@@ -6,3 +6,5 @@ Draft acceptance remains open until the actual 0.3.0 package, binary version and
 
 
 Primary updated the draft with “Since 0.1.0” after its read-only crates.io/GitHub metadata check showed published 0.1.0 and 0.0.1 only and the historical repository redirect. This is attributed primary external-history evidence; CDC has not independently repeated those remote requests. Local 0.2.0 remains the development baseline and requested next minor is 0.3.0. The added high-level API/REPL/render summary must be checked against actual packaged source; it does not imply a published 0.2.0 release.
+
+Final review: exact e1afc62 package/binary/API checks passed; staged notes accepted for the local handoff. No publication occurred.

@@ -1,0 +1,23 @@
+Exact package SHA-256 4a17f45b2412cf3a0cc69ca52250f6976f9097f1f2c12a7edb13ebc28fe45507
+All final commands exited 0. Details in ../cdc-verification.md.
+
+## package-test
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 48.93s
+test result: ok. 4078 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.67s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 62 passed; 0 failed; 16 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+## package-lint
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 22.32s
+
+## package-docs
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.30s
+
+## package-smoke
+fermata 0.3.0
+14 show JSON topic controls passed
+README scale, XML structure, editable round trip and structural inspection passed
+Triplet timing, eight invalid language checks and four invalid/lossy XML cases passed

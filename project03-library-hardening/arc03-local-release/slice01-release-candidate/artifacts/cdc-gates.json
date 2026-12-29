@@ -1,0 +1,53 @@
+[
+  {
+    "name": "package-test",
+    "args": [
+      "cargo",
+      "test",
+      "--locked",
+      "--offline",
+      "--all-features"
+    ],
+    "returncode": 0,
+    "seconds": 52.02
+  },
+  {
+    "name": "package-lint",
+    "args": [
+      "cargo",
+      "clippy",
+      "--locked",
+      "--offline",
+      "--all-features",
+      "--all-targets",
+      "--",
+      "-D",
+      "warnings"
+    ],
+    "returncode": 0,
+    "seconds": 22.38
+  },
+  {
+    "name": "package-docs",
+    "args": [
+      "cargo",
+      "doc",
+      "--locked",
+      "--offline",
+      "--no-deps",
+      "--all-features"
+    ],
+    "returncode": 0,
+    "seconds": 1.33
+  },
+  {
+    "name": "package-smoke",
+    "args": [
+      "python3",
+      "/Users/oubiwann/lab/music-comp/fermata/.worktrees/planning/project03-library-hardening/arc02-remediation/slice05-composed-coverage/artifacts/reproducers/public-smoke.py",
+      "/private/tmp/fermata-cdc-release.isairyds/target-package/debug/fermata"
+    ],
+    "returncode": 0,
+    "seconds": 0.98
+  }
+]

@@ -1,0 +1,17 @@
+{
+  "source": "e1afc622272288bf680aae7fc568aa8f6c9caa5c",
+  "package_sha256": "4a17f45b2412cf3a0cc69ca52250f6976f9097f1f2c12a7edb13ebc28fe45507",
+  "package_bytes": 466161,
+  "package_files": 98,
+  "vcs": {
+    "git": {
+      "sha1": "e1afc622272288bf680aae7fc568aa8f6c9caa5c"
+    },
+    "path_in_vcs": "crates/fermata"
+  },
+  "all_rust_source_readme_license_identity": true,
+  "source_git_clean": true,
+  "all_rust_source_and_tests_identity": true,
+  "tag_object": "dddcfecd8fab9d5c7885a4333691a66a913c9d8f",
+  "tag_target": "e1afc622272288bf680aae7fc568aa8f6c9caa5c"
+}
