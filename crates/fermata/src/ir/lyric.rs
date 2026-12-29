@@ -128,8 +128,7 @@ mod tests {
     #[test]
     fn test_syllabic_clone() {
         let syllabic = Syllabic::Begin;
-        let cloned = Clone::clone(&syllabic);
-        assert_eq!(syllabic, cloned);
+        crate::ir::assert_clone_eq(&syllabic);
     }
 
     #[test]

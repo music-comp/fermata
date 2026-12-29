@@ -165,8 +165,7 @@ mod tests {
     #[test]
     fn test_beamvalue_clone() {
         let value = BeamValue::Begin;
-        let cloned = Clone::clone(&value);
-        assert_eq!(value, cloned);
+        crate::ir::assert_clone_eq(&value);
     }
 
     #[test]
@@ -203,8 +202,7 @@ mod tests {
     #[test]
     fn test_fan_clone() {
         let fan = Fan::Accel;
-        let cloned = Clone::clone(&fan);
-        assert_eq!(fan, cloned);
+        crate::ir::assert_clone_eq(&fan);
     }
 
     // === Beam Tests ===
@@ -350,8 +348,7 @@ mod tests {
     #[test]
     fn test_stemvalue_clone() {
         let value = StemValue::Up;
-        let cloned = Clone::clone(&value);
-        assert_eq!(value, cloned);
+        crate::ir::assert_clone_eq(&value);
     }
 
     // === Stem Tests ===
@@ -478,8 +475,7 @@ mod tests {
     #[test]
     fn test_noteheadvalue_clone() {
         let value = NoteheadValue::Diamond;
-        let cloned = Clone::clone(&value);
-        assert_eq!(value, cloned);
+        crate::ir::assert_clone_eq(&value);
     }
 
     // === Notehead Tests ===

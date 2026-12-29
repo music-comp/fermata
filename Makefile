@@ -240,7 +240,7 @@ ensure-binstall:
 		echo "$(YELLOW)→ Installing cargo-binstall...$(RESET)"; \
 		script=$$(mktemp) || exit 1; \
 		trap 'rm -f "$$script"' EXIT; \
-		curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh > "$$script" || exit 1; \
+		curl --retry 3 --retry-delay 2 -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh > "$$script" || exit 1; \
 		bash "$$script"; \
 	}
 

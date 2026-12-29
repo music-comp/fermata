@@ -61,3 +61,10 @@ pub use voice::{Backup, Forward};
 
 // Re-export common types
 pub use common::*;
+
+/// Check the Clone contract independently of a type's Copy implementation.
+#[cfg(test)]
+fn assert_clone_eq<T: Clone + PartialEq + std::fmt::Debug>(value: &T) {
+    let cloned = T::clone(value);
+    assert_eq!(value, &cloned);
+}

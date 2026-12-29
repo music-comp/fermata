@@ -312,8 +312,7 @@ mod tests {
     #[test]
     fn test_notetypevalue_clone() {
         let note_type = NoteTypeValue::Quarter;
-        let cloned = Clone::clone(&note_type);
-        assert_eq!(note_type, cloned);
+        crate::ir::assert_clone_eq(&note_type);
     }
 
     #[test]

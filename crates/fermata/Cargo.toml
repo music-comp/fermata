@@ -6,7 +6,6 @@ license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 description = "An S-expression DSL for working with MusicXML"
-homepage = "https://github.com/music-comp/fermata"
 documentation = "https://docs.rs/fermata"
 readme = "../../README.md"
 keywords = ["music", "notation", "musicxml", "lisp", "dsl"]
