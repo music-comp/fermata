@@ -94,6 +94,13 @@ fn test_parse_music_symbols_preserves_spelling() {
         for value in names.split_ascii_whitespace() {
             let input = format!("<{tag}>{}</{tag}>", value.replace('_', " "));
             let s = note(&input);
+            use crate::sexpr::{FromSexpr, ToSexpr, print_sexpr};
+            let MusicDataElement::Note(n) = &s.parts[0].measures[0].content[0] else {
+                panic!("missing note")
+            };
+            let structural = print_sexpr(&n.to_sexpr());
+            let restored = crate::ir::Note::from_sexpr(&parse_text(&structural).unwrap()).unwrap();
+            assert_eq!(restored, **n, "{tag} {value}");
             let xml = emit(&s).unwrap();
             assert!(xml.contains(&input), "lost {input} in {xml}");
             let text = printed(&s);
@@ -291,9 +298,26 @@ fn test_parse_lyric_humming_laughing_keep_distinct_content() {
 
 #[test]
 fn test_parse_direction_dynamics_keep_each_level() {
-    for level in "p pp ppp pppp ppppp pppppp f ff fff ffff fffff ffffff mp mf sf sfp sfpp fp rf rfz sfz sffz fz n pf sfzp".split_ascii_whitespace() {
-        let s=score("","",&format!(r#"<direction placement="above"><direction-type><dynamics><{level}/></dynamics></direction-type></direction>"#));
-        assert_reemitted(&s,&[&format!("{level}/")]);
+    for level in [
+        "p", "pp", "ppp", "pppp", "ppppp", "pppppp", "f", "ff", "fff", "ffff", "fffff", "ffffff",
+        "mp", "mf", "sf", "sfp", "sfpp", "fp", "rf", "rfz", "sfz", "sffz", "fz", "n", "pf", "sfzp",
+    ] {
+        let s = score(
+            "",
+            "",
+            &format!(
+                r#"<direction placement="above"><direction-type><dynamics><{level}/></dynamics></direction-type></direction>"#
+            ),
+        );
+        let paired = score(
+            "",
+            "",
+            &format!(
+                r#"<direction placement="above"><direction-type><dynamics><{level}></{level}></dynamics></direction-type></direction>"#
+            ),
+        );
+        assert_eq!(s, paired, "dynamic {level}");
+        assert_reemitted(&s, &[&format!("{level}/")]);
         assert!(printed(&s).contains(level));
     }
 }
@@ -466,4 +490,197 @@ fn test_editorial_metadata_survives_typed_and_printed_paths() {
         text.contains("Source A") && text.contains("Source B") && text.contains("variant"),
         "{text}"
     );
+}
+
+#[test]
+fn test_parse_ornaments_attaches_alterations_to_preceding_mark() {
+    use crate::ir::{AboveBelow, AccidentalValue, notation::NotationContent};
+
+    for name in [
+        "trill-mark",
+        "turn",
+        "delayed-turn",
+        "inverted-turn",
+        "delayed-inverted-turn",
+        "vertical-turn",
+        "inverted-vertical-turn",
+        "mordent",
+        "inverted-mordent",
+        "shake",
+        "wavy-line",
+        "schleifer",
+        "tremolo",
+        "haydn",
+    ] {
+        let attr = match name {
+            "wavy-line" => r#" type="start""#,
+            "tremolo" => r#" type="single" placement="above""#,
+            "turn" => r#" slash="yes" placement="above""#,
+            _ => "",
+        };
+        let value = if name == "tremolo" { "3" } else { "" };
+        let parse_marks = |element: &str| {
+            note(&format!(
+                r#"<notations><ornaments>
+            <turn/><accidental-mark placement="above">sharp</accidental-mark>
+            <accidental-mark placement="below">flat</accidental-mark>
+            {element}<accidental-mark>natural</accidental-mark>
+            </ornaments></notations>"#
+            ))
+        };
+        let short = parse_marks(&format!("<{name}{attr}/>"));
+        let long = parse_marks(&format!("<{name}{attr}>{value}</{name}>"));
+        assert_eq!(short, long, "different XML representations of {name}");
+        let MusicDataElement::Note(n) = &short.parts[0].measures[0].content[0] else {
+            panic!("missing note")
+        };
+        let [NotationContent::Ornaments(marks)] = n.notations[0].content.as_slice() else {
+            panic!("missing ornaments")
+        };
+        let [before, after] = marks.content.as_slice() else {
+            panic!("missing {name}")
+        };
+        let actual: Vec<_> = before
+            .accidental_marks
+            .iter()
+            .map(|m| (m.value, m.placement))
+            .collect();
+        assert_eq!(
+            actual,
+            [
+                (AccidentalValue::Sharp, Some(AboveBelow::Above)),
+                (AccidentalValue::Flat, Some(AboveBelow::Below))
+            ],
+            "{name}"
+        );
+        assert_eq!(after.accidental_marks.len(), 1);
+        assert_eq!(after.accidental_marks[0].value, AccidentalValue::Natural);
+        assert_reemitted(&short, &[name, "accidental-mark"]);
+    }
+}
+
+#[test]
+fn test_parse_notations_preserves_order_and_line_attributes() {
+    use crate::ir::{LineType, YesNo, notation::NotationContent};
+    let score = note(
+        r#"<notations print-object="no"><tied type="start"></tied><slur type="stop" number="2"></slur>
+        <glissando type="start" number="3" line-type="wavy" default-y="4"/>
+        <slide type="stop" number="5" line-type="dashed"/>
+        <arpeggiate number="1" direction="up"></arpeggiate>
+        <non-arpeggiate type="bottom" number="3"></non-arpeggiate>
+        <other-notation type="single" number="2"/></notations>"#,
+    );
+    let MusicDataElement::Note(n) = &score.parts[0].measures[0].content[0] else {
+        panic!("missing note")
+    };
+    assert_eq!(n.notations[0].print_object, Some(YesNo::No));
+    let [
+        NotationContent::Tied(_),
+        NotationContent::Slur(slur),
+        NotationContent::Glissando(gliss),
+        NotationContent::Slide(slide),
+        NotationContent::Arpeggiate(_),
+        NotationContent::NonArpeggiate(_),
+        NotationContent::OtherNotation(other),
+    ] = n.notations[0].content.as_slice()
+    else {
+        panic!("notation order changed")
+    };
+    assert_eq!(slur.number, 2);
+    assert_eq!(
+        (gliss.number, gliss.line_type, gliss.position.default_y),
+        (Some(3), Some(LineType::Wavy), Some(4.))
+    );
+    assert_eq!(
+        (slide.number, slide.line_type),
+        (Some(5), Some(LineType::Dashed))
+    );
+    assert_eq!(other.number, Some(2));
+    let text = printed(&score);
+    for token in [
+        "glissando",
+        "slide",
+        "non-arpeggiate",
+        "bottom",
+        "other-notation",
+    ] {
+        assert!(text.contains(token), "{text}");
+    }
+}
+
+#[test]
+fn test_parse_lyric_empty_text_retains_verse_metadata() {
+    use crate::ir::{AboveBelow, LeftCenterRight, YesNo, lyric::LyricContent};
+    let attrs =
+        r#"number="4" name="verse four" justify="right" placement="above" print-object="no""#;
+    let short = note(&format!("<lyric {attrs}><text/></lyric>"));
+    let long = note(&format!("<lyric {attrs}><text></text></lyric>"));
+    assert_eq!(short, long);
+    let MusicDataElement::Note(n) = &short.parts[0].measures[0].content[0] else {
+        panic!("missing note")
+    };
+    let [lyric] = n.lyrics.as_slice() else {
+        panic!("lost lyric")
+    };
+    assert_eq!(lyric.name.as_deref(), Some("verse four"));
+    assert_eq!(lyric.number.as_deref(), Some("4"));
+    assert_eq!(lyric.justify, Some(LeftCenterRight::Right));
+    assert_eq!(lyric.placement, Some(AboveBelow::Above));
+    assert_eq!(lyric.print_object, Some(YesNo::No));
+    assert!(matches!(&lyric.content, LyricContent::Syllable { text, .. } if text.value.is_empty()));
+}
+
+#[test]
+fn test_parse_credit_empty_symbol_keeps_layout() {
+    use crate::ir::{LeftCenterRight, TopMiddleBottom, score::CreditContent};
+    let attrs = r#"justify="right" halign="left" valign="middle" default-x="17""#;
+    let wrap = |e: &str| {
+        score(
+            &format!("<credit page=\"1\">{e}</credit>"),
+            "",
+            "<note><rest/><duration>1</duration></note>",
+        )
+    };
+    let s = wrap(&format!("<credit-symbol {attrs}/>"));
+    assert_eq!(s, wrap(&format!("<credit-symbol {attrs}></credit-symbol>")));
+    let [CreditContent::CreditSymbol(symbol)] = s.credits[0].content.as_slice() else {
+        panic!("missing symbol")
+    };
+    assert_eq!(symbol.justify, Some(LeftCenterRight::Right));
+    assert_eq!(symbol.halign, Some(LeftCenterRight::Left));
+    assert_eq!(symbol.valign, Some(TopMiddleBottom::Middle));
+    assert_eq!(symbol.print_style.position.default_x, Some(17.0));
+}
+
+#[test]
+fn test_parse_barline_repeat_keeps_count_and_wings() {
+    use crate::ir::{BackwardForward, attributes::Winged};
+    let attr = r#"direction="backward" times="4" winged="double-curved""#;
+    let wrap = |element: &str| score("", "", &format!("<barline>{element}</barline>"));
+    let s = wrap(&format!("<repeat {attr}></repeat>"));
+    assert_eq!(s, wrap(&format!("<repeat {attr}/>")));
+    let MusicDataElement::Barline(bar) = &s.parts[0].measures[0].content[0] else {
+        panic!("missing barline")
+    };
+    let repeat = bar.repeat.as_ref().unwrap();
+    assert_eq!(repeat.direction, BackwardForward::Backward);
+    assert_eq!(repeat.times, Some(4));
+    assert_eq!(repeat.winged, Some(Winged::DoubleCurved));
+    assert_reemitted(&s, &["repeat"]);
+}
+
+#[test]
+fn test_parse_harmonic_distinguishes_string_and_sounding_pitch() {
+    for kind in ["natural", "artificial"] {
+        for pitch in ["base-pitch", "touching-pitch", "sounding-pitch"] {
+            let wrap = |content: &str| {
+                note(&format!(
+                    r#"<notations><technical><harmonic print-object="yes" placement="below">{content}</harmonic></technical></notations>"#
+                ))
+            };
+            let s = wrap(&format!("<{kind}></{kind}><{pitch}></{pitch}>"));
+            assert_eq!(s, wrap(&format!("<{kind}/><{pitch}/>")));
+            assert_reemitted(&s, &[kind, pitch]);
+        }
+    }
 }
