@@ -9,3 +9,5 @@ Current exact contract, reading manifest, recipes and oracles are in sibling cc-
 ## Assignment history
 
 2026.12.28 ·cc-prompt.md·initial prospective assignment·active·candidate chronology above preserved; no prior issued prompt invented.
+
+Parent-approved composition repair discovered after first B candidate: handwritten pretty printer still omits movement, part name-display, group and MIDI-device metadata. Primary owns exact independent failing fixture and green scratch correction; re-entry is actual source commit and CDC field-level review. Preserve FER-B-006 and B005 obligation here rather than silently accepting unimplemented fields in Slice02.

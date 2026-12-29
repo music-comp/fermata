@@ -1,6 +1,6 @@
 # slice02-conversion-fidelity — v1.0
 
-Status active, 2026.12.28; current initial assignment cc-prompt.md. Deliver fixes/tests/docs for FER-B-001–011, preserving existing signatures/ordinary outputs and exposing errors instead of losing music. Approved Luna 6 High CC B owns implementation .worktrees/project03-b branch project03-conversion at a428412; independent CDC reviews actual source and evidence. No source/main/remote mutation outside that worktree; CDC sole planning writer. Commands run from own implementation root with own target.
+Status active, 2026.12.28; current assignment cc-prompt-iteration01.md. Deliver fixes/tests/docs for FER-B-001–011, preserving existing signatures/ordinary outputs and exposing errors instead of losing music. Approved Luna 6 High CC B owns implementation .worktrees/project03-b branch project03-conversion at a428412; independent CDC reviews actual source and evidence. No source/main/remote mutation outside that worktree; CDC sole planning writer. Commands run from own implementation root with own target.
 
 Binding recipe/oracles and required reading are in [cc-prompt.md](cc-prompt.md); accepted diagnosis/synthesis under Arc01 supplies root triggers and authority. All substantive changes need independent review; self-checks remain attested. Baseline tests before refactor, increment checks, native make lint/test plus strict docs and meaningful focused regressions. Overall95% floor belongs integrated gate, never waived; record own coverage limits. No no-op tests preserving known omission. Existing APIs, public item docs, source spans and typed errors remain binding.
 
@@ -11,3 +11,5 @@ Author readiness: current a428412 paths/types and original errors/public compile
 ## Assignment history
 
 2026.12.28 ·cc-prompt.md·initial repair pass·active·predecessor accepted Arc01 diagnosis; no refinement iteration spent.
+
+2026.12.28 · Initial assignment reviewed at 9130c34, returned for B009 schema-shaped attribute/repeat/editorial boundaries; first correction cc-prompt-iteration01.md active. Parent-authorized 67b9d56 follow-up predates this packet and is preserved. Additional handwritten printer metadata explicitly handed to primary Slice05; original root obligation remains.
