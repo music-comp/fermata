@@ -1,0 +1,6 @@
+Primary performed the authorized upload; CDC independently verified official remote release/tag/registry metadata and checksum.
+
+    Packaged 98 files, 3.5MiB (464.2KiB compressed)
+   Verifying fermata v0.3.0 (/Users/oubiwann/lab/music-comp/fermata/crates/fermata)
+   Uploading fermata v0.3.0 (/Users/oubiwann/lab/music-comp/fermata/crates/fermata)
+   Published fermata v0.3.0 at registry `crates-io`

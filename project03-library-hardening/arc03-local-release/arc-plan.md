@@ -7,3 +7,5 @@ One slice, [release candidate](slice01-release-candidate/slice-plan.md), owns ve
 Required handoff: accepted 42-root disposition, actual integrated test/lint/docs/95% evidence, source identity, feature/MSRV limits, preserved original license notice and supported-import compatibility policy. Current draft notes are preserved unchanged under the slice artifacts and reviewed as a draft. All rows remain open until actual evidence exists. Close the slice and arc with actual review attribution and a compact retrospective; then bubble up to project. No ceremonial empty success reports.
 
 2026.12.28 · Closed technically at e1afc62 after independent artifact/source/gate review and local annotated 0.3.0 verification. All owning rows done; publication held and Operator project acceptance pending. Initial prospective intake and scope clarification preserved.
+
+2026.12.28 · [Post-acceptance release continuation](slice01-release-candidate/post-acceptance-release.md) closed after exact b696b59 main CI green and actual verified tag/GitHub/crates.io publication. All F001–F005 done; original local acceptance rows remain historical.

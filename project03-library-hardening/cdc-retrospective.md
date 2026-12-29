@@ -9,3 +9,5 @@ Technical work is complete with evidence and limits. Operator acceptance is stil
 ## Subsequent Operator decision
 
 The [Operator accepted Project03](closing-report.md#operator-acceptance) on 2026.12.28 after this review. The earlier hold describes the state at technical handoff.
+
+Post-acceptance release lesson: capture current CI compiler/coverage-tool versions before treating a local percentage as the release gate. The review missed rare supplied credit/appearance/compact-verse cases; direct field/error witnesses corrected that existing promise before publication. Exact green-CI-to-tag-to-registry identity was preserved, with author/reviewer/remote actors kept distinct. Full authorized release completed without weakening the floor or reopening the diagnosis.

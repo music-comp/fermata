@@ -1,0 +1,38 @@
+{
+  "headSha": "b696b59df7112ca6c8b5fd49e7ab62f156a69ce1",
+  "status": "completed",
+  "conclusion": "success",
+  "url": "https://github.com/music-comp/fermata/actions/runs/52427499189",
+  "jobs": [
+    {
+      "name": "compatibility (1.85.0, --no-default-features)",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/music-comp/fermata/actions/runs/52427499189/job/162178526367"
+    },
+    {
+      "name": "coverage",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/music-comp/fermata/actions/runs/52427499189/job/162178526674"
+    },
+    {
+      "name": "Build and Test (release)",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/music-comp/fermata/actions/runs/52427499189/job/162178526692"
+    },
+    {
+      "name": "Build and Test (debug)",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/music-comp/fermata/actions/runs/52427499189/job/162178526802"
+    },
+    {
+      "name": "compatibility (1.87.0, --all-features)",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/music-comp/fermata/actions/runs/52427499189/job/162178526820"
+    }
+  ]
+}

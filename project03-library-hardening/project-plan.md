@@ -44,3 +44,5 @@ See [project ledger](ledger.md). Required gates include source-native tests/lint
 2026.12.28 · v1.3 · All audit/repair/local release technical criteria independently complete. Exact e1afc62 crate and local annotated 0.3.0 verified. P006 awaits explicit Operator acceptance only; no external publication/write.
 
 2026.12.28 · v1.4 · Operator accepted the independently verified handoff. P006 closes Project03. The subsequent release uses the existing 0.3.0 tag only after successful CI on the matching main commit.
+
+2026.12.28 · v1.4 · Authorized post-acceptance correction/release continuation complete at published b696b59. All five actual main CI jobs green; 95.41% current-meter lines; remote annotated tag, exact GH notes and registry artifact checksum independently reconciled. Original project acceptance retained; [actual endpoint](arc03-local-release/slice01-release-candidate/post-acceptance-release.md).

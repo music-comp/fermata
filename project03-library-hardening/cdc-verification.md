@@ -5,3 +5,5 @@ CDC walked P001–P006 against actual closed Arc01/02/03 records and exact final
 ## Subsequent Operator decision
 
 The [Operator accepted Project03](closing-report.md#operator-acceptance) on 2026.12.28 after this review. The earlier hold describes the state at technical handoff.
+
+Published continuation, 2026.12.28: CDC independently reviewed b696b59 corrections, reproduced newer-toolchain tests/lint/docs/95.41% coverage and typed RED/GREEN boundaries, inspected exact rebuilt crate, then verified all five actual main CI jobs before returning pre-tag acceptance. Primary performed authorized publication. CDC READ-ONLY GitHub/crates.io reconciliation confirms final tag/main, exact notes and registry checksum. [Actual full continuation evidence](arc03-local-release/slice01-release-candidate/post-acceptance-release.md); no remote write by CDC.

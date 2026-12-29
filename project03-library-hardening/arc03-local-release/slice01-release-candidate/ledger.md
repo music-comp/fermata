@@ -14,3 +14,5 @@ Actual final dispositions identify source e1afc62 and its independently checked 
 Post-acceptance continuation, 2026.12.28: Project03 accepted at 7077db4 and primary pushed main/planning under explicit Operator authority. Initial actual CI failed; current focused correction/release gates are tracked in [post-acceptance-release.md](post-acceptance-release.md), issued packet [iteration02](cc-prompt-iteration02.md). Original e1afc62 technical acceptance and rows above remain historical, not a claim that corrected CI/release is complete.
 
 2026.12.28 · Post-acceptance scope addendum iteration03 records prior primary authorization and returned b696b59 metadata correction. Current local correction independently accepted; F004/F005 actual full CI/release continuation remain open in post-acceptance-release.md. No historical source/tag/artifact identity overwritten.
+
+2026.12.28 · [Post-acceptance release continuation](post-acceptance-release.md) closed after exact b696b59 main CI green and actual verified tag/GitHub/crates.io publication. All F001–F005 done; original local acceptance rows remain historical.
