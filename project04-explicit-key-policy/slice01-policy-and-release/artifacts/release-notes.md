@@ -15,4 +15,3 @@ fermata compile imported.fm --key-policy explicit-only -o rebuilt.musicxml
 Use matching settings when importing and recompiling. The editable source does not record the caller's key policy. `--key-policy default-to-c-major` selects the existing behavior explicitly, and omitting the option keeps that behavior. Structural import remains available for inspection and rejects `--key-policy`, which applies only to compilation and editable import.
 
 Existing `compile`, `compile_to` and language entrypoints, including `CompileOptions { target }` literals, remain compatible. Editable import retains its existing fidelity checks.
-
