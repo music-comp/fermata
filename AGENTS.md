@@ -9,8 +9,9 @@ This is the planning-only worktree. Use the current collaboration-framework, sta
 - project01-fermata-language · [project plan](project01-fermata-language/project-plan.md) · [ledger](project01-fermata-language/ledger.md)
 - project02-interactive-framework · [project plan](project02-interactive-framework/project-plan.md) · [ledger](project02-interactive-framework/ledger.md)
 - project03-library-hardening · [project plan](project03-library-hardening/project-plan.md) · [ledger](project03-library-hardening/ledger.md)
+- project04-explicit-key-policy · [project plan](project04-explicit-key-policy/project-plan.md) · [ledger](project04-explicit-key-policy/ledger.md)
 
-The import ends at e369143, Phase 6a M3. The `historical-unaccepted` status means implementation evidence exists and acceptance is open. Archived prompts, old paths, check marks and next steps are historical evidence. No imported historical assignment is active; current Project03 assignments are recorded in their slice plans. Use the [source inventory](artifacts/sources.tsv) to resolve old references. Project03 is the next unused identifier at migration.
+The import ends at e369143, Phase 6a M3. The `historical-unaccepted` status means implementation evidence exists and acceptance is open. Archived prompts, old paths, check marks and next steps are historical evidence. No imported historical assignment is active. Project03 is closed; current Project04 assignments are recorded in its slice plan. Use the [source inventory](artifacts/sources.tsv) to resolve old references. Project03 was the next unused identifier at migration.
 
 Use `projectNN-<slug>/arcNN-<slug>/sliceNN-<slug>/` for documented work. Plans are `project-plan.md`, `arc-plan.md` and `slice-plan.md`, each beside `ledger.md`. Preserve issued `cc-prompt.md` and numbered `cc-prompt-iterationNN.md` siblings. Record actual closure and review beside the owning plan using `closing-report.md` and the workflow-specific verification file (default `cdc-verification.md`). Keep supporting material in the owning `artifacts/`, using the worktree root only across projects. No self-acceptance or retroactive close records.
 
