@@ -29,3 +29,5 @@ CDC independently checks actual CC commits and reproduces affected behavior usin
 ## Version history
 
 2026.12.30 · v1.0 · Authorized single-slice project opened from published b696b59; additive key intent and local-release endpoint fixed; publication held.
+
+2026.12.30 · v1.1 · Opening self-check corrected S009's scale attribution: slice review/retrospective close at S009, parent composition/project retrospective remain P004. Was: S009 also mentioned project retrospective. No obligation removed; this avoids a child/parent closing dependency cycle. Issued prompt preserved.
