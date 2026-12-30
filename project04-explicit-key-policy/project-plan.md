@@ -1,6 +1,6 @@
 ---
 project: project04-explicit-key-policy
-status: technically-ready-awaiting-operator-acceptance
+status: closed
 depends-on: []
 blocks: [mdbook-fermata-explicit-key-adoption]
 related: [project03-library-hardening, mdbook-fermata/project01-first-release]
@@ -10,7 +10,13 @@ related: [project03-library-hardening, mdbook-fermata/project01-first-release]
 
 Deliver an additive compiler key policy and matching CLI compile/editable-import flags, then prepare a fully checked local 0.3.1 candidate. Existing compilation keeps its C-major default. The opt-in preserves undeclared tonality without disturbing explicit keys, other defaults or later changes. The design input is the sibling mdbook-fermata `project01-first-release/arc01-working-example/arc-plan.md`, **Proposed Fermata API**, read-only provenance at project opening. Its proposal is authorized here by Duncan's request: “Agreed! :-D Let's set up Project04 in Fermata and implement this, including the CLI flags. Same Autonomous Mode setup as Project03, with you overseeing CDC and CC. Prepare 0.3.1 for release and pause before publishing.”
 
-## Scope, roles and compact preflight
+## Operator acceptance and current release authority
+
+2026.12.30 · Duncan explicitly accepted Project04 at `fe073a513738ad5d8650089828e1284a6bec4c88`, as relayed by primary oversight. P005 is done and the project is closed. He separately authorized oversight to fast-forward main to that accepted candidate, push main and planning, then after green main CI push the existing `0.3.1` tag, create the GitHub release using the prepared notes and publish to crates.io. This is authority for the subsequent release sequence, not evidence that any remote operation or publication has occurred. Oversight owns execution and the final release receipt. CDC's current assignment is planning-only acceptance recording.
+
+The original local-only scope and publication pause below remain the historical pre-acceptance contract. The explicit release authorization above supersedes that pause for the named sequence only. Issued guidance and earlier evidence cutoffs remain unchanged.
+
+## Original scope, roles and compact preflight
 
 - Entire Project04 local execution is authorized, including ordinary iterations, commits, independent checks and technical closing/retrospectives. Endpoint: reviewable local 0.3.1 candidate; pause before publication. No remote write, merge, other-repository mutation or publication. Only oversight may make a local annotated tag after readiness. Operator acceptance remains explicit and separate from technical readiness. Project03 remains closed.
 - Source `/Users/oubiwann/lab/music-comp/fermata`: dedicated `project04-explicit-key-policy`, baseline `b696b59`; clean index/worktree at initial inspection, branch created by oversight. Revalidate on handoff. Planning: existing orphan `planning` at `.worktrees/planning`, initial `7e0f56b`, clean; CDC is sole planning/index writer.
@@ -33,3 +39,5 @@ CDC independently checks actual CC commits and reproduces affected behavior usin
 2026.12.30 · v1.1 · Opening self-check corrected S009's scale attribution: slice review/retrospective close at S009, parent composition/project retrospective remain P004. Was: S009 also mentioned project retrospective. No obligation removed; this avoids a child/parent closing dependency cycle. Issued prompt preserved.
 
 2026.12.30 · v1.2 · Slice01 accepted at fe073a513738ad5d8650089828e1284a6bec4c88 after independent archive/crate tests and all oversight gates. Technical composition and both retrospectives complete. Local annotated tag 0.3.1 verified. P005 alone awaits explicit Operator acceptance; publication remains held.
+
+2026.12.30 · v1.3 · Duncan explicitly accepted exact fe073a5, closing P005 and Project04. Separately authorized the ordered main/planning push, green-main-CI gate, existing tag push, GitHub release and crates.io publication. Oversight executes; release receipts remain pending. Prior local-only cutoffs are historical.
