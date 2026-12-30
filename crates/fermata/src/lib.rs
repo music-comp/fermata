@@ -76,6 +76,17 @@ pub enum Target {
     Sexpr,
 }
 
+/// How to compile a part with no initial key declaration.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
+pub enum KeyPolicy {
+    /// Supply C major if the opening key is omitted.
+    #[default]
+    DefaultToCMajor,
+    /// Emit only keys explicitly declared by the author.
+    ExplicitOnly,
+}
+
 /// Options for compilation.
 #[derive(Debug, Clone, Default)]
 pub struct CompileOptions {
@@ -142,8 +153,34 @@ pub fn parse(source: &str) -> CompileResult<Score> {
 ///
 /// Returns [`CompileError`] if the AST cannot be compiled to the target format.
 pub fn compile(score: &Score, options: CompileOptions) -> CompileResult<String> {
-    // Compile AST to IR
-    let ir = lang::score::compile_fermata_score(score)?;
+    compile_with_key_policy(score, options, KeyPolicy::default())
+}
+
+/// Compile an AST with a per-part policy for missing opening keys.
+///
+/// An omitted key under [`KeyPolicy::ExplicitOnly`] makes no assertion of
+/// tonality. Later explicit keys are preserved.
+///
+/// # Examples
+///
+/// ```
+/// use fermata::{CompileOptions, KeyPolicy, compile_with_key_policy, parse};
+///
+/// let score = parse("(score (part :piano (measure (note d4 :q))))")?;
+/// let xml = compile_with_key_policy(&score, CompileOptions::musicxml(), KeyPolicy::ExplicitOnly)?;
+/// assert!(!xml.contains("<key"));
+/// # Ok::<(), fermata::CompileError>(())
+/// ```
+///
+/// # Errors
+///
+/// Returns [`CompileError`] if the AST cannot be compiled to the target format.
+pub fn compile_with_key_policy(
+    score: &Score,
+    options: CompileOptions,
+    policy: KeyPolicy,
+) -> CompileResult<String> {
+    let ir = lang::score::compile_with_key_policy(score, policy)?;
 
     match options.target {
         Target::MusicXml => musicxml::emit(&ir).map_err(|e| CompileError::emit(e.to_string())),

@@ -225,6 +225,14 @@ fn instrument_from_keyword(kw: &str) -> String {
 
 /// Compile a FermataPart AST to IR Part and ScorePart.
 pub fn compile_fermata_part(part: &FermataPart, index: usize) -> CompileResult<CompiledPart> {
+    compile_with_key_policy(part, index, crate::KeyPolicy::default())
+}
+
+pub(super) fn compile_with_key_policy(
+    part: &FermataPart,
+    index: usize,
+    policy: crate::KeyPolicy,
+) -> CompileResult<CompiledPart> {
     // Determine part ID
     let part_id = part.id.clone().unwrap_or_else(|| generate_part_id(index));
 
@@ -236,7 +244,7 @@ pub fn compile_fermata_part(part: &FermataPart, index: usize) -> CompileResult<C
         .collect::<CompileResult<Vec<_>>>()?;
 
     // Ensure the first measure has attributes (required by Verovio)
-    ensure_first_measure_has_attributes(&mut ir_measures);
+    ensure_first_measure_has_attributes(&mut ir_measures, policy);
 
     // Build Part
     let ir_part = Part {
@@ -281,29 +289,31 @@ pub fn score_part_to_list_element(score_part: ScorePart) -> PartListElement {
 
 /// Ensure the first measure has an attributes element.
 ///
-/// MusicXML renderers like Verovio require the first measure to have an `<attributes>`
-/// element containing at minimum: divisions, clef, key, and time signature.
-/// If the first measure doesn't have attributes, this function prepends default ones.
-fn ensure_first_measure_has_attributes(measures: &mut [Measure]) {
+/// Supply opening divisions, time and clef, plus a key under the default policy.
+/// If the first measure has no attributes, prepend the defaults.
+fn ensure_first_measure_has_attributes(measures: &mut [Measure], policy: crate::KeyPolicy) {
     if measures.is_empty() {
         return;
     }
 
     let first_measure = &mut measures[0];
 
-    // Create default attributes: treble clef, 4/4 time, C major
+    // Create default attributes with the selected opening key policy.
     let default_attributes = Attributes {
         editorial: Editorial::default(),
         divisions: Some(DEFAULT_DIVISIONS as u64),
-        keys: vec![Key {
-            content: KeyContent::Traditional(TraditionalKey {
-                cancel: None,
-                fifths: 0, // C major
-                mode: Some(Mode::Major),
-            }),
-            number: None,
-            print_object: None,
-        }],
+        keys: match policy {
+            crate::KeyPolicy::ExplicitOnly => vec![],
+            crate::KeyPolicy::DefaultToCMajor => vec![Key {
+                content: KeyContent::Traditional(TraditionalKey {
+                    cancel: None,
+                    fifths: 0, // C major
+                    mode: Some(Mode::Major),
+                }),
+                number: None,
+                print_object: None,
+            }],
+        },
         times: vec![Time {
             content: TimeContent::Measured {
                 signatures: vec![TimeSignature {
@@ -667,7 +677,7 @@ mod tests {
     #[test]
     fn test_ensure_first_measure_has_attributes_empty_measures() {
         let mut measures: Vec<Measure> = vec![];
-        ensure_first_measure_has_attributes(&mut measures);
+        ensure_first_measure_has_attributes(&mut measures, crate::KeyPolicy::default());
         assert!(measures.is_empty());
     }
 
@@ -681,7 +691,7 @@ mod tests {
             content: vec![], // No attributes
         }];
 
-        ensure_first_measure_has_attributes(&mut measures);
+        ensure_first_measure_has_attributes(&mut measures, crate::KeyPolicy::default());
 
         // Should now have attributes as first element
         assert_eq!(measures[0].content.len(), 1);
@@ -726,7 +736,7 @@ mod tests {
             content: vec![MusicDataElement::Attributes(Box::new(existing_attrs))],
         }];
 
-        ensure_first_measure_has_attributes(&mut measures);
+        ensure_first_measure_has_attributes(&mut measures, crate::KeyPolicy::default());
 
         // Should still only have one attributes element
         assert_eq!(measures[0].content.len(), 1);

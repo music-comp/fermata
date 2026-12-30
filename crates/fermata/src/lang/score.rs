@@ -8,7 +8,7 @@ use crate::ir::part::PartList;
 use crate::ir::score::{Credit, CreditContent, CreditWords, ScorePartwise, Work};
 use crate::lang::ast::FermataScore;
 use crate::lang::error::{CompileError, CompileResult};
-use crate::lang::part::{compile_fermata_part, score_part_to_list_element};
+use crate::lang::part::score_part_to_list_element;
 use crate::sexpr::Sexpr;
 
 /// Compile a score S-expression into an IR ScorePartwise.
@@ -141,6 +141,13 @@ pub(super) fn parse_score_with_context(
 
 /// Compile a FermataScore AST to an IR ScorePartwise.
 pub fn compile_fermata_score(score: &FermataScore) -> CompileResult<ScorePartwise> {
+    compile_with_key_policy(score, crate::KeyPolicy::default())
+}
+
+pub(crate) fn compile_with_key_policy(
+    score: &FermataScore,
+    policy: crate::KeyPolicy,
+) -> CompileResult<ScorePartwise> {
     // Compile all parts
     let mut ir_parts = Vec::new();
     let mut part_list_elements = Vec::new();
@@ -170,7 +177,7 @@ pub fn compile_fermata_score(score: &FermataScore) -> CompileResult<ScorePartwis
                 })?;
             }
         }
-        let compiled = compile_fermata_part(&part, index)?;
+        let compiled = super::part::compile_with_key_policy(&part, index, policy)?;
         part_list_elements.push(score_part_to_list_element(compiled.score_part));
         ir_parts.push(compiled.part);
     }

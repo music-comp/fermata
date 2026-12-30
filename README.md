@@ -75,7 +75,7 @@ Or add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-fermata = "0.3"
+fermata = "0.3.1"
 ```
 
 ## Usage
@@ -101,6 +101,25 @@ fermata show --help  # list all topics
 # Machine-readable output
 fermata show durations --format json
 ```
+
+### Opening key policy
+
+Compilation defaults to supplying C major when a part has no opening key.
+Use `--key-policy explicit-only` to leave the opening key undeclared.
+Explicit keys and later changes remain intact. An omitted key makes no
+assertion of tonality and does not cancel an earlier key.
+
+```bash
+fermata compile score.fm --key-policy explicit-only -o score.musicxml
+fermata import score.musicxml --key-policy explicit-only -o editable.fm
+fermata compile editable.fm --key-policy explicit-only -o rebuilt.musicxml
+```
+
+Editable import checks its output by recompiling with the selected policy.
+The returned notation does not encode that external setting, so use the same
+policy when compiling it again. The compatibility default can also be selected
+with `--key-policy default-to-c-major`. Structural import does not compile
+and rejects an explicitly supplied key policy.
 
 ### Stdin/Stdout Support
 
@@ -139,6 +158,23 @@ separate S-expression grammar. Keep the original XML for any information
 outside the parser's supported subset.
 
 ### As a Library
+
+The default compiler retains its C-major fallback. To preserve undeclared
+keys, pass a policy explicitly.
+
+```rust
+use fermata::{CompileOptions, KeyPolicy, compile_with_key_policy, parse};
+
+fn main() -> Result<(), fermata::CompileError> {
+    let score = parse("(score (part :piano (measure (note d4 :q))))")?;
+    let xml = compile_with_key_policy(&score, CompileOptions::musicxml(), KeyPolicy::ExplicitOnly)?;
+    assert!(!xml.contains("<key"));
+    Ok(())
+}
+```
+
+For source-to-IR compilation, use
+`fermata::lang::compile_with_key_policy(source, KeyPolicy::ExplicitOnly)`.
 
 ```rust,ignore
 use fermata::{parse, compile, CompileOptions};

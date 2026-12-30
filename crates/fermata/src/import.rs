@@ -14,7 +14,11 @@ fn quoted(value: &str) -> String {
     print_sexpr(&Sexpr::String(value.to_owned()))
 }
 
-pub(super) fn editable(score: &ScorePartwise, xml: &str) -> Result<String, String> {
+pub(super) fn editable(
+    score: &ScorePartwise,
+    xml: &str,
+    key_policy: fermata::KeyPolicy,
+) -> Result<String, String> {
     let mut source = String::from("(score");
     if let Some(title) = score.work.as_ref().and_then(|w| w.work_title.as_deref()) {
         source.push_str(&format!("\n  :title {}", quoted(title)));
@@ -54,7 +58,8 @@ pub(super) fn editable(score: &ScorePartwise, xml: &str) -> Result<String, Strin
         source.push(')');
     }
     source.push(')');
-    let rebuilt = fermata::lang::compile(&source).map_err(|e| e.to_string())?;
+    let rebuilt =
+        fermata::lang::compile_with_key_policy(&source, key_policy).map_err(|e| e.to_string())?;
     let emitted = fermata::musicxml::emit(&rebuilt).map_err(|e| e.to_string())?;
     verify(xml, &emitted)?;
     Ok(source)

@@ -28,7 +28,8 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand, ValueEnum};
 use owo_colors::OwoColorize;
 
-use fermata::lang::{check, compile};
+use fermata::KeyPolicy;
+use fermata::lang::{check, compile_with_key_policy};
 use fermata::musicxml::{emit, parse};
 use fermata::repl::Repl;
 use fermata::sexpr::{ToSexpr, print_sexpr};
@@ -76,6 +77,10 @@ enum Commands {
         /// Output format
         #[arg(short, long, value_enum, default_value_t = OutputTarget::MusicXml)]
         target: OutputTarget,
+
+        /// Opening key behavior (defaults to default-to-c-major)
+        #[arg(long, value_enum)]
+        key_policy: Option<CliKeyPolicy>,
     },
 
     /// Check if a Fermata file is valid
@@ -90,6 +95,9 @@ enum Commands {
         /// Output representation
         #[arg(long, value_enum, default_value = "fermata")]
         format: ImportFormat,
+        /// Opening key behavior for editable import (defaults to default-to-c-major)
+        #[arg(long, value_enum)]
+        key_policy: Option<CliKeyPolicy>,
         /// Input MusicXML file (use '-' for stdin)
         #[arg(value_name = "FILE")]
         file: Option<String>,
@@ -112,6 +120,24 @@ enum Commands {
 
     /// Start the interactive REPL
     Repl,
+}
+
+/// Opening key behavior for compilation and editable import.
+#[derive(Clone, Copy, ValueEnum)]
+enum CliKeyPolicy {
+    /// Preserve explicit keys and supply C major for an omitted opening key.
+    DefaultToCMajor,
+    /// Emit only explicitly declared keys.
+    ExplicitOnly,
+}
+
+impl From<CliKeyPolicy> for KeyPolicy {
+    fn from(policy: CliKeyPolicy) -> Self {
+        match policy {
+            CliKeyPolicy::DefaultToCMajor => Self::DefaultToCMajor,
+            CliKeyPolicy::ExplicitOnly => Self::ExplicitOnly,
+        }
+    }
 }
 
 /// Output target format for compilation
@@ -196,13 +222,27 @@ fn main() -> ExitCode {
             file,
             output,
             target,
-        }) => cmd_compile(file.as_deref(), output.as_deref(), target, use_colors),
+            key_policy,
+        }) => cmd_compile(
+            file.as_deref(),
+            output.as_deref(),
+            target,
+            key_policy,
+            use_colors,
+        ),
         Some(Commands::Check { file }) => cmd_check(file.as_deref(), use_colors),
         Some(Commands::Import {
             file,
             output,
             format,
-        }) => cmd_import(file.as_deref(), output.as_deref(), format, use_colors),
+            key_policy,
+        }) => cmd_import(
+            file.as_deref(),
+            output.as_deref(),
+            format,
+            key_policy,
+            use_colors,
+        ),
         Some(Commands::Show { topic, format }) => show::run(topic, format, use_colors),
         Some(Commands::Repl) | None => {
             // Launch the interactive REPL (default when no command given)
@@ -242,6 +282,7 @@ fn cmd_compile(
     file: Option<&str>,
     output: Option<&str>,
     target: OutputTarget,
+    key_policy: Option<CliKeyPolicy>,
     use_colors: bool,
 ) -> ExitCode {
     // Default to stdin if no file specified
@@ -257,13 +298,14 @@ fn cmd_compile(
     };
 
     // Compile
-    let score = match compile(&source) {
-        Ok(s) => s,
-        Err(e) => {
-            print_error("Compilation error", &e.to_string(), use_colors);
-            return ExitCode::FAILURE;
-        }
-    };
+    let score =
+        match compile_with_key_policy(&source, key_policy.map(Into::into).unwrap_or_default()) {
+            Ok(s) => s,
+            Err(e) => {
+                print_error("Compilation error", &e.to_string(), use_colors);
+                return ExitCode::FAILURE;
+            }
+        };
 
     // Generate output based on target
     let output_content = match target {
@@ -331,8 +373,18 @@ fn cmd_import(
     file: Option<&str>,
     output: Option<&str>,
     format: ImportFormat,
+    key_policy: Option<CliKeyPolicy>,
     use_colors: bool,
 ) -> ExitCode {
+    if matches!(format, ImportFormat::Structural) && key_policy.is_some() {
+        print_error(
+            "Error",
+            "--key-policy cannot be used with --format structural",
+            use_colors,
+        );
+        return ExitCode::FAILURE;
+    }
+
     // Default to stdin if no file specified
     let input_path = file.unwrap_or("-");
 
@@ -356,17 +408,19 @@ fn cmd_import(
 
     let output_content = match format {
         ImportFormat::Structural => print_sexpr(&score.to_sexpr()),
-        ImportFormat::Fermata => match import::editable(&score, &xml) {
-            Ok(source) => source,
-            Err(reason) => {
-                print_error(
-                    "Cannot import as editable Fermata",
-                    &format!("{reason}. Use --format structural to inspect the parsed score."),
-                    use_colors,
-                );
-                return ExitCode::FAILURE;
+        ImportFormat::Fermata => {
+            match import::editable(&score, &xml, key_policy.map(Into::into).unwrap_or_default()) {
+                Ok(source) => source,
+                Err(reason) => {
+                    print_error(
+                        "Cannot import as editable Fermata",
+                        &format!("{reason}. Use --format structural to inspect the parsed score."),
+                        use_colors,
+                    );
+                    return ExitCode::FAILURE;
+                }
             }
-        },
+        }
     };
 
     // Write output

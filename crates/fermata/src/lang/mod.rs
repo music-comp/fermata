@@ -41,7 +41,7 @@ mod compiler;
 pub use ast::*;
 pub use compiler::{
     check, compile, compile_measure_str, compile_note_str, compile_part_str, compile_pitch_str,
-    parse,
+    compile_with_key_policy, parse,
 };
 pub use error::{CompileError, CompileResult};
 pub use part::CompiledPart;

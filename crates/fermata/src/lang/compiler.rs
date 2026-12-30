@@ -8,7 +8,6 @@ use crate::sexpr::parser::{SpannedSexpr, parse_spanned};
 
 use super::ast::FermataScore;
 use super::error::{CompileError, CompileResult};
-use super::score::compile_fermata_score;
 
 /// Compile Fermata source text to Music IR.
 ///
@@ -26,9 +25,21 @@ use super::score::compile_fermata_score;
 /// let score = compile(source)?;
 /// ```
 pub fn compile(source: &str) -> CompileResult<ScorePartwise> {
+    compile_with_key_policy(source, crate::KeyPolicy::default())
+}
+
+/// Compile source to Music IR using the chosen opening key policy.
+///
+/// # Errors
+///
+/// Returns a source-aware error if parsing or validation fails.
+pub fn compile_with_key_policy(
+    source: &str,
+    policy: crate::KeyPolicy,
+) -> CompileResult<ScorePartwise> {
     with_source(source, true, |sexpr, context| {
         let ast = super::score::parse_score_with_context(sexpr, Some(context))?;
-        compile_fermata_score(&ast)
+        super::score::compile_with_key_policy(&ast, policy)
     })
 }
 
